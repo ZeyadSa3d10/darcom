@@ -17,7 +17,7 @@ public interface IPropertyService
     Task<ServiceResult<List<PropertyListDto>>> GetRelatedAsync(int id, int count, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<PropertyListDto>>> MyPropertiesAsync(int ownerId, int page, int pageSize, CancellationToken ct = default);
     Task<ServiceResult<List<RentalPeriodDto>>> GetRentalPeriodsAsync(int userId, bool isAdmin, int? propertyId = null, CancellationToken ct = default);
-    Task<ServiceResult<List<PublicRentalPeriodDto>>> GetPublicRentalPeriodsAsync(int propertyId, CancellationToken ct = default);
+    Task<ServiceResult<List<PublicRentalPeriodDto>>> GetPublicRentalPeriodsAsync(int propertyId, int? requestingUserId = null, bool isAdmin = false, CancellationToken ct = default);
     Task<ServiceResult<RentalPeriodDto>> AddAdminRentalPeriodAsync(int adminId, int propertyId, CreateRentalPeriodRequest request, CancellationToken ct = default);
     Task<ServiceResult<object?>> DeleteAdminRentalPeriodAsync(int adminId, int propertyId, int periodId, CancellationToken ct = default);
     Task<ServiceResult<PropertyDetailsDto>> CreateAsync(int userId, string role, CreatePropertyRequest request, CancellationToken ct = default);
@@ -104,8 +104,17 @@ public sealed class PropertyService : IPropertyService
         return ServiceResult<List<RentalPeriodDto>>.Ok(ownerPeriods);
     }
 
-    public async Task<ServiceResult<List<PublicRentalPeriodDto>>> GetPublicRentalPeriodsAsync(int propertyId, CancellationToken ct = default)
+    public async Task<ServiceResult<List<PublicRentalPeriodDto>>> GetPublicRentalPeriodsAsync(int propertyId, int? requestingUserId = null, bool isAdmin = false, CancellationToken ct = default)
     {
+        if (!isAdmin)
+        {
+            if (!requestingUserId.HasValue || !await _store.CanUserManagePropertyAsync(propertyId, requestingUserId.Value, ct))
+            {
+                return ServiceResult<List<PublicRentalPeriodDto>>.Fail(
+                    "Property booking availability is restricted to authorized owners and administrators.", 403);
+            }
+        }
+
         var periods = await _store.GetPublicRentalPeriodsAsync(propertyId, ct);
         return ServiceResult<List<PublicRentalPeriodDto>>.Ok(periods);
     }
@@ -159,6 +168,15 @@ public sealed class PropertyService : IPropertyService
         if (role is not ("Admin" or "Agent" or "Seller"))
             return ServiceResult<PropertyDetailsDto>.Fail("Only company staff/admins and registered sellers can list properties.", 403);
 
+        if (request.OwnerId.HasValue)
+        {
+            if (role != "Admin" && request.OwnerId.Value != userId)
+                return ServiceResult<PropertyDetailsDto>.Fail("Only administrators can link a property to another user.", 403);
+            if (!await _store.UserExistsAsync(request.OwnerId.Value, ct))
+                return ServiceResult<PropertyDetailsDto>.Fail("Selected owner user was not found.", 422,
+                    new() { new("Selected owner user was not found.", "ownerId") });
+        }
+
         if (!await _store.PropertyTypeExistsAsync(request.PropertyTypeId, ct))
             return ServiceResult<PropertyDetailsDto>.Fail("Property type not found.", 422,
                 new() { new("Property type not found.", "propertyTypeId") });
@@ -184,12 +202,27 @@ public sealed class PropertyService : IPropertyService
             return ServiceResult<PropertyDetailsDto>.Fail("Location not found.", 422,
                 new() { new("Location not found.", "locationId") });
 
+        List<PropertyAreaItem>? areaItems = null;
+        if (request.AreaItems is not null)
+        {
+            areaItems = NormalizeAreaItems(request.AreaItems, out var areaError);
+            if (areaItems is null)
+                return ServiceResult<PropertyDetailsDto>.Fail(areaError!, 422, new() { new(areaError!, "areaItems") });
+        }
+
         PropertyListingRequest? listingRequest = null;
         if (request.PropertyListingRequestId.HasValue)
         {
             listingRequest = await _store.GetListingRequestAsync(request.PropertyListingRequestId.Value, ct);
             if (listingRequest == null)
                 return ServiceResult<PropertyDetailsDto>.Fail("Associated property listing request not found.", 404);
+            if (listingRequest.PropertyId.HasValue)
+            {
+                var existing = await _store.GetDetailsAsync(listingRequest.PropertyId.Value, true, ct);
+                return existing is null
+                    ? ServiceResult<PropertyDetailsDto>.Fail("The property linked to this listing request is unavailable.", 409)
+                    : ServiceResult<PropertyDetailsDto>.Ok(existing, "Property was already created from this listing request.");
+            }
         }
 
         var baseSlug = SlugHelper.GenerateSlug(request.Title);
@@ -232,7 +265,7 @@ public sealed class PropertyService : IPropertyService
             LocationId = request.LocationId,
             Address = request.Address,
             Developer = request.Developer,
-            OwnerId = listingRequest != null ? listingRequest.UserId : (request.OwnerId ?? (role == "Seller" ? userId : null)),
+            OwnerId = request.OwnerId ?? (role == "Seller" ? userId : null),
             CreatedByUserId = userId,
             PropertyListingRequestId = listingRequest?.Id,
             OwnerName = request.OwnerName?.Trim(),
@@ -252,6 +285,12 @@ public sealed class PropertyService : IPropertyService
             await _store.SaveChangesAsync(ct);
         }
 
+        if (areaItems is { Count: > 0 })
+        {
+            await _store.SetAreaItemsAsync(property.Id, areaItems, ct);
+            await _store.SaveChangesAsync(ct);
+        }
+
         var details = await _store.GetDetailsAsync(property.Id, true, ct);
         return ServiceResult<PropertyDetailsDto>.Created(details!,
             role == "Admin" ? "Property published." : "Property saved as draft.");
@@ -262,6 +301,14 @@ public sealed class PropertyService : IPropertyService
         var property = await _store.GetEntityAsync(id, ct);
         if (property is null)
             return ServiceResult<PropertyDetailsDto>.NotFound("Property not found.");
+
+        List<PropertyAreaItem>? areaItems = null;
+        if (request.AreaItems is not null)
+        {
+            areaItems = NormalizeAreaItems(request.AreaItems, out var areaError);
+            if (areaItems is null)
+                return ServiceResult<PropertyDetailsDto>.Fail(areaError!, 422, new() { new(areaError!, "areaItems") });
+        }
 
         if (!isAdmin && property.OwnerId != userId)
             return ServiceResult<PropertyDetailsDto>.Fail("You can only edit your own properties.", 403);
@@ -350,6 +397,9 @@ public sealed class PropertyService : IPropertyService
         if (isAdmin && request.PublishAt.HasValue) property.PublishAt = request.PublishAt;
         if (isAdmin && request.ExpiresAt.HasValue) property.ExpiresAt = request.ExpiresAt;
 
+        if (areaItems is not null)
+            await _store.SetAreaItemsAsync(property.Id, areaItems, ct);
+
         if (request.IsFeatured.HasValue || request.IsVerified.HasValue)
         {
             if (!isAdmin)
@@ -364,6 +414,58 @@ public sealed class PropertyService : IPropertyService
             property.Id.ToString(), null, null, null, ct);
         var details = await _store.GetDetailsAsync(property.Id, true, ct);
         return ServiceResult<PropertyDetailsDto>.Ok(details!, "Property updated.");
+    }
+
+    private static List<PropertyAreaItem>? NormalizeAreaItems(
+        List<PropertyAreaItemInputDto> inputs, out string? error)
+    {
+        error = null;
+        if (inputs.Count > 100)
+        {
+            error = "Area table cannot contain more than 100 rows.";
+            return null;
+        }
+
+        var result = new List<PropertyAreaItem>(inputs.Count);
+        for (var index = 0; index < inputs.Count; index++)
+        {
+            var input = inputs[index];
+            var name = input.RoomName?.Trim();
+            if (string.IsNullOrWhiteSpace(name) || name.Length > 120)
+            {
+                error = "Each area row needs a room name no longer than 120 characters.";
+                return null;
+            }
+            if (input.Width is <= 0 or > 99_999_999.99m
+                || input.Length is <= 0 or > 99_999_999.99m
+                || input.Area is <= 0 or > 99_999_999.99m)
+            {
+                error = "Width, length, and area must be positive numbers when supplied.";
+                return null;
+            }
+            if ((input.Width.HasValue != input.Length.HasValue) && !input.Area.HasValue)
+            {
+                error = "Enter both width and length, or provide an official area value.";
+                return null;
+            }
+            var area = input.Area ?? (input.Width.HasValue && input.Length.HasValue
+                ? decimal.Round(input.Width.Value * input.Length.Value, 2, MidpointRounding.AwayFromZero)
+                : 0m);
+            if (area <= 0)
+            {
+                error = "Area is required and must be greater than zero.";
+                return null;
+            }
+            result.Add(new PropertyAreaItem
+            {
+                RoomName = name,
+                Width = input.Width,
+                Length = input.Length,
+                Area = decimal.Round(area, 2, MidpointRounding.AwayFromZero),
+                SortOrder = index
+            });
+        }
+        return result;
     }
 
     public async Task<ServiceResult<object?>> DeleteAsync(int userId, bool isAdmin, int id, CancellationToken ct = default)

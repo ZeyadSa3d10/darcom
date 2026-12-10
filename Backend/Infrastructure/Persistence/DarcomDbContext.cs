@@ -29,6 +29,7 @@ public sealed class DarcomDbContext : IdentityDbContext<User, Role, int>
     public DbSet<Property> Properties => Set<Property>();
     public DbSet<PropertyFeature> PropertyFeatures => Set<PropertyFeature>();
     public DbSet<PropertyImage> PropertyImages => Set<PropertyImage>();
+    public DbSet<PropertyAreaItem> PropertyAreaItems => Set<PropertyAreaItem>();
     public DbSet<PropertyVideo> PropertyVideos => Set<PropertyVideo>();
     public DbSet<PropertyDocument> PropertyDocuments => Set<PropertyDocument>();
     public DbSet<PropertyAmenity> PropertyAmenities => Set<PropertyAmenity>();

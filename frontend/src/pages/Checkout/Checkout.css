@@ -1,7 +1,7 @@
-/* Checkout wizard — own page CSS. Trustworthy, calm, clearly stepped. */
+/* Checkout wizard — refined luxury card design. */
 .checkout-page {
   padding-block: var(--space-8) var(--space-16);
-  max-inline-size: 760px;
+  max-inline-size: 820px;
 }
 
 .wizard-steps {
@@ -9,7 +9,7 @@
   padding: 0;
   margin: 0 0 var(--space-6);
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-2);
 }
 
 .wizard-steps li {
@@ -17,16 +17,17 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 0.82rem;
-  color: var(--neutral-400);
+  font-size: 0.84rem;
+  color: var(--neutral-500, #64748b);
   border-block-start: 3px solid var(--neutral-200);
   padding-block-start: var(--space-2);
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 
 .wizard-steps li.active {
   color: var(--brand-primary);
   border-block-start-color: var(--brand-primary);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .wizard-steps li.done {
@@ -38,11 +39,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
+  inline-size: 1.65rem;
+  block-size: 1.65rem;
   border-radius: 50%;
   background: var(--neutral-100);
   font-size: 0.8rem;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
@@ -57,23 +59,28 @@
 }
 
 .wizard-card {
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-md);
-  padding: var(--space-6);
+  background: #ffffff;
+  border: 1px solid rgba(20, 66, 79, 0.14);
+  border-radius: 18px;
+  padding: clamp(1.35rem, 3vw, 2rem);
+  box-shadow: 0 12px 32px -14px rgba(14, 42, 51, 0.08);
 }
 
 .wizard-card h2 {
-  font-size: 1.3rem;
-  margin-block-end: var(--space-4);
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--brand-900, #0e2a33);
+  margin-block-end: var(--space-5);
 }
 
 .confirm-box {
   display: flex;
   gap: var(--space-4);
-  border: 1px solid var(--border-color);
-  border-radius: var(--border-radius-sm);
-  padding: var(--space-3);
-  margin-block-end: var(--space-4);
+  background: #f8fafb;
+  border: 1px solid rgba(20, 66, 79, 0.1);
+  border-radius: 14px;
+  padding: var(--space-4);
+  margin-block-end: var(--space-5);
 }
 
 .confirm-box img {

@@ -164,7 +164,7 @@ export default function Login() {
         <div className="auth-header">
           <h1 className="font-display auth-title">
             {authMode === 'password'
-              ? (isRtl ? 'دخول الإدارة والوسطاء' : 'Admin & Broker Sign In')
+              ? (isRtl ? 'تسجيل الدخول' : 'Account Sign In')
               : t('auth.loginTitle', isRtl ? 'تسجيل الدخول إلى داركم' : 'Sign In to Darcom')}
           </h1>
           <p className="auth-subtitle">
@@ -358,7 +358,7 @@ export default function Login() {
                 }}
               >
                 <i className="bi bi-key me-1"></i>
-                {isRtl ? 'دخول الإدارة أو الوسيط بكلمة المرور' : 'Admin / Broker password login'}
+                {isRtl ? 'تسجيل الدخول بكلمة المرور' : 'Password sign in'}
               </button>
             </div>
           </>
@@ -377,7 +377,7 @@ export default function Login() {
                   type="text"
                   autoComplete="email"
                   dir="ltr"
-                  placeholder={t('auth.emailPlaceholder', 'admin@darcom.local')}
+                  placeholder={isRtl ? 'رقم الهاتف أو البريد الإلكتروني' : 'name@example.com'}
                   className={`form-control auth-input ${errors.email ? 'is-invalid' : ''}`}
                   value={pwForm.email}
                   onChange={(e) => setPwForm((f) => ({ ...f, email: normalizeDigits(e.target.value) }))}
@@ -455,17 +455,6 @@ export default function Login() {
           </form>
         )}
 
-        <div className="auth-divider">
-          <span className="divider-text">{isRtl ? 'وسيط عقاري؟' : 'Real Estate Broker?'}</span>
-        </div>
-
-        <div className="auth-footer-prompt">
-          <span className="prompt-label">{isRtl ? 'سجّل كوسيط عقاري معتمد في الساحل الشمالي' : 'Join as a verified North Coast broker'}</span>
-          <Link to="/register" className="btn-auth-create">
-            <span>{t('auth.createAccountLink', isRtl ? 'تسجيل حساب / وسيط جديد' : 'Create Account / Broker')}</span>
-            <i className={`bi ${isRtl ? 'bi-arrow-left' : 'bi-arrow-right'} ms-2`}></i>
-          </Link>
-        </div>
       </div>
     </main>
   );

@@ -12,11 +12,15 @@ public sealed class PropertyListingRequest : EntityBase
 {
     public string RequestNumber { get; set; } = string.Empty;
     public int UserId { get; set; }
-    public int VillageId { get; set; }
-    public int ZoneId { get; set; }
+    public int? VillageId { get; set; }
+    public int? ZoneId { get; set; }
+    public string? ManualVillageName { get; set; }
+    public string? ManualZoneName { get; set; }
+    public string? Purpose { get; set; }
     public string BuildingNumber { get; set; } = string.Empty;
     public string UnitNumber { get; set; } = string.Empty;
     public string PhoneNumber { get; set; } = string.Empty;
+    public string? WhatsAppNumber { get; set; }
 
     public ListingRequestStatus Status { get; set; } = ListingRequestStatus.Pending;
     public string? AdminNotes { get; set; }
@@ -25,8 +29,8 @@ public sealed class PropertyListingRequest : EntityBase
     public int? PropertyId { get; set; }
 
     public User User { get; set; } = null!;
-    public Village Village { get; set; } = null!;
-    public Zone Zone { get; set; } = null!;
+    public Village? Village { get; set; }
+    public Zone? Zone { get; set; }
     public User? AssignedAdmin { get; set; }
     public Property? CreatedProperty { get; set; }
 }

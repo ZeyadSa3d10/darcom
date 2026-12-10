@@ -4,6 +4,7 @@ using Application.Features.Bookings.Commands;
 using Application.Features.Bookings.Queries;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -17,6 +18,7 @@ public sealed class PurchaseRequestsController : ApiBaseController
     /// availability is re-checked server-side inside a transaction.
     /// </summary>
     [HttpPost]
+    [EnableRateLimiting("booking-write")]
     [ProducesResponseType(typeof(ApiResponse<PurchaseRequestDto>), 201)]
     [ProducesResponseType(typeof(ApiResponse<PurchaseRequestDto>), 409)]
     [ProducesResponseType(typeof(ApiResponse<PurchaseRequestDto>), 422)]
@@ -26,6 +28,7 @@ public sealed class PurchaseRequestsController : ApiBaseController
         => SendAsync(new CreatePurchaseRequestCommand(CurrentUserId(), request), ct);
 
     [HttpGet("my")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PurchaseRequestDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PurchaseRequestDto>>>> My(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 12, CancellationToken ct = default)

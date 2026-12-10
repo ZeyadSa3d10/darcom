@@ -24,7 +24,7 @@ public static class DataSeeder
 
         await db.Database.MigrateAsync();
 
-        foreach (var roleName in new[] { "Admin", "Agent", "Seller", "Buyer", "Broker" })
+        foreach (var roleName in new[] { "Admin", "Agent", "Seller", "Buyer" })
         {
             if (!await roleManager.RoleExistsAsync(roleName))
                 await roleManager.CreateAsync(new Role { Name = roleName });
@@ -88,34 +88,6 @@ public static class DataSeeder
             };
             if ((await userManager.CreateAsync(seller, "Seller123!")).Succeeded)
                 await userManager.AddToRoleAsync(seller, "Seller");
-        }
-
-        if (await userManager.FindByEmailAsync("broker@darcom.local") is null)
-        {
-            var brokerUser = new User
-            {
-                FullName = "Demo Broker",
-                Email = "broker@darcom.local",
-                UserName = "broker@darcom.local",
-                EmailConfirmed = true,
-                IsActive = true
-            };
-            if ((await userManager.CreateAsync(brokerUser, "Broker123!")).Succeeded)
-            {
-                await userManager.AddToRoleAsync(brokerUser, "Broker");
-
-                db.BrokerProfiles.Add(new BrokerProfile
-                {
-                    UserId = brokerUser.Id,
-                    AgencyName = "North Coast Premier Realty",
-                    LicenseNumber = "EG-NC-9872",
-                    NationalId = "29001011234567",
-                    DocumentUrl = "https://example.com/docs/broker-license.pdf",
-                    Status = BrokerStatus.Approved,
-                    ApprovedAt = DateTime.UtcNow
-                });
-                await db.SaveChangesAsync();
-            }
         }
 
         if (!await db.Villages.AnyAsync())

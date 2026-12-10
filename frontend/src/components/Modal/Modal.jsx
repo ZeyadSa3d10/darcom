@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import './Modal.css';
 
-export default function Modal({ title, onClose, children, footer, variant = 'dialog' }) {
+export default function Modal({ title, onClose, children, footer, variant = 'dialog', size = 'md' }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') onClose();
@@ -14,10 +14,12 @@ export default function Modal({ title, onClose, children, footer, variant = 'dia
     };
   }, [onClose]);
 
+  const sizeClass = size === 'xl' ? 'modal-xl' : size === 'lg' ? 'modal-lg' : '';
+
   return (
     <div className={`modal-backdrop ${variant === 'sheet' ? 'as-sheet' : ''}`} onClick={onClose} role="presentation">
       <div
-        className="modal-card"
+        className={`modal-card ${sizeClass}`}
         role="dialog"
         aria-modal="true"
         aria-label={title}

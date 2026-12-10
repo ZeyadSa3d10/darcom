@@ -53,8 +53,7 @@ public sealed class TransactionTests
             "Test Villa", "Desc", 3, "Sale", 15000000, 400, 4, 4, null, null, 2022,
             "Fully Furnished", "Super Lux", true, true, true, true, true, 5, null, null, null,
             new() { 1, 3 }, new() { new("View", "Sea") },
-            new() { new("https://example.com/a.jpg", "Front") },
-            new() { new("https://example.com/t.mp4", "tour") }));
+            new() { new("https://example.com/a.jpg", "Front") }));
         Assert.True(result.IsValid);
     }
 
@@ -66,7 +65,7 @@ public sealed class TransactionTests
             "T", null, 0, "Lease", -5, null, null, null, null, null, null,
             null, null, false, false, false, false, false, 0, null, null, null,
             new(), new(),
-            new() { new("not-a-url", null) }, new()));
+            new() { new("not-a-url", null) }));
         Assert.False(result.IsValid);
         Assert.Contains(result.Errors, e => e.PropertyName.StartsWith("Images"));
     }

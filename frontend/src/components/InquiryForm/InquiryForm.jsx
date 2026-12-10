@@ -15,6 +15,7 @@ export default function InquiryForm({ propertyId, propertyTitle }) {
     name: user?.fullName || user?.name || '',
     email: user?.email || '',
     phone: user?.phoneNumber || user?.phone || '',
+    whatsAppNumber: user?.whatsAppNumber || '',
     message: '',
   });
 
@@ -30,6 +31,7 @@ export default function InquiryForm({ propertyId, propertyTitle }) {
         name: prev.name || user.fullName || user.name || '',
         email: prev.email || user.email || '',
         phone: prev.phone || user.phoneNumber || user.phone || '',
+        whatsAppNumber: prev.whatsAppNumber || user.whatsAppNumber || '',
       }));
     }
   }, [user]);
@@ -42,7 +44,7 @@ export default function InquiryForm({ propertyId, propertyTitle }) {
     setSending(true);
     setErrors({});
     try {
-      await purchaseService.inquire(propertyId, form);
+      await purchaseService.inquire(propertyId, { ...form, whatsAppNumber: form.whatsAppNumber || null });
       setSent(true);
       toast.success(t('detailsPage.inquirySent', 'Inquiry sent. The agent will contact you shortly.'));
     } catch (err) {
@@ -69,6 +71,7 @@ export default function InquiryForm({ propertyId, propertyTitle }) {
   return (
     <section className="inquiry-form" id="inquiry" aria-label={t('detailsPage.inquireTitle', 'Send inquiry')}>
       <h3>{t('detailsPage.inquireTitle', 'Ask about this property')}</h3>
+      <p className="text-meta mb-3">{propertyTitle}</p>
 
       {isAuthenticated && (
         <div className="inquiry-auth-badge mb-3 d-flex align-items-center justify-content-between gap-2">
@@ -135,6 +138,19 @@ export default function InquiryForm({ propertyId, propertyTitle }) {
               onChange={set('phone')}
               autoComplete="tel"
               placeholder={isRtl ? 'أدخل رقم الهاتف للتواصل' : 'Enter phone number for follow-up'}
+            />
+          </FormField>
+        )}
+
+        {(!isAuthenticated || showManualFields) && (
+          <FormField id="inq-whatsapp" label={t('detailsPage.whatsAppNumber', 'WhatsApp (optional)')} error={errors.whatsAppNumber}>
+            <input
+              id="inq-whatsapp"
+              type="tel"
+              className={`form-control ${errors.whatsAppNumber ? 'is-invalid' : ''}`}
+              value={form.whatsAppNumber}
+              onChange={set('whatsAppNumber')}
+              autoComplete="tel"
             />
           </FormField>
         )}

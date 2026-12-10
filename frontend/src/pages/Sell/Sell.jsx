@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Breadcrumbs from '../../components/Breadcrumbs/Breadcrumbs.jsx';
-import FormField from '../../components/FormField/FormField.jsx';
+import FormField, { mapFieldErrors } from '../../components/FormField/FormField.jsx';
+import LocationCombobox from '../../components/LocationCombobox/LocationCombobox.jsx';
 import EmptyState from '../../components/EmptyState/EmptyState.jsx';
 import LoadingSkeleton from '../../components/LoadingSkeleton/LoadingSkeleton.jsx';
 import { useToast } from '../../components/Toast/Toast.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { usePurpose } from '../../context/PurposeContext.jsx';
 import { locationService } from '../../services/locationService.js';
 import { listingRequestService } from '../../services/listingRequestService.js';
 import { cleanPhoneNumber, normalizeDigits } from '../../utils/phoneUtils.js';
@@ -30,7 +32,8 @@ export default function Sell() {
     image: cmsSeo?.image || undefined,
   });
 
-  const { user, isAuthenticated } = useAuth();
+  const { user, loading: authLoading, isAuthenticated, refreshUser } = useAuth();
+  const { isRental } = usePurpose();
   const toast = useToast();
 
   const [villages, setVillages] = useState([]);
@@ -39,14 +42,19 @@ export default function Sell() {
   const [loadingZones, setLoadingZones] = useState(false);
 
   const [form, setForm] = useState({
+    purpose: isRental ? 'Rent' : 'Sale',
     villageId: '',
+    manualVillageName: '',
     zoneId: '',
+    manualZoneName: '',
     buildingNumber: '',
     unitNumber: '',
     phoneNumber: user?.phoneNumber || '',
+    whatsAppNumber: user?.whatsAppNumber || '',
   });
 
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submittedRequest, setSubmittedRequest] = useState(null);
 
@@ -71,8 +79,12 @@ export default function Sell() {
 
   // Sync phone number when user logs in
   useEffect(() => {
-    if (user?.phoneNumber && !form.phoneNumber) {
-      setForm((prev) => ({ ...prev, phoneNumber: user.phoneNumber }));
+    if (user) {
+      setForm((prev) => ({
+        ...prev,
+        phoneNumber: prev.phoneNumber || user.phoneNumber || '',
+        whatsAppNumber: prev.whatsAppNumber || user.whatsAppNumber || '',
+      }));
     }
   }, [user]);
 
@@ -113,68 +125,127 @@ export default function Sell() {
     loadMyRequests();
   }, [loadMyRequests]);
 
-  const handleVillageChange = (e) => {
-    const val = e.target.value;
+  const handleVillageComboChange = ({ id, manualText }) => {
     setForm((prev) => ({
       ...prev,
-      villageId: val,
-      zoneId: '', // Clear zone whenever village changes
+      villageId: id ? String(id) : '',
+      manualVillageName: id ? '' : manualText,
+      zoneId: '',
+      manualZoneName: '',
     }));
     setErrors((prev) => ({ ...prev, villageId: '', zoneId: '' }));
+    setSubmitError('');
+  };
+
+  const handleZoneComboChange = ({ id, manualText }) => {
+    setForm((prev) => ({
+      ...prev,
+      zoneId: id ? String(id) : '',
+      manualZoneName: id ? '' : manualText,
+    }));
+    setErrors((prev) => ({ ...prev, zoneId: '' }));
+    setSubmitError('');
   };
 
   const handleChange = (field) => (e) => {
     let val = e.target.value;
-    if (field === 'phoneNumber') {
-      val = cleanPhoneNumber(val);
-    } else if (field === 'buildingNumber' || field === 'unitNumber') {
+    if (
+      field === 'phoneNumber' ||
+      field === 'whatsAppNumber' ||
+      field === 'buildingNumber' ||
+      field === 'unitNumber'
+    ) {
       val = normalizeDigits(val);
     }
     setForm((prev) => ({ ...prev, [field]: val }));
     setErrors((prev) => ({ ...prev, [field]: '' }));
+    setSubmitError('');
+  };
+
+  const handleUseSamePhoneForWhatsApp = () => {
+    setForm((prev) => ({ ...prev, whatsAppNumber: prev.phoneNumber }));
+    setErrors((prev) => ({ ...prev, whatsAppNumber: '' }));
+    setSubmitError('');
   };
 
   const validate = () => {
     const newErrors = {};
-    if (!form.villageId) newErrors.villageId = 'يرجى اختيار القرية';
-    if (!form.zoneId) newErrors.zoneId = 'يرجى اختيار المنطقة داخل القرية';
+    if (!form.villageId && !form.manualVillageName?.trim()) {
+      newErrors.villageId = 'يرجى اختيار القرية من القائمة أو كتابة اسمها يدوياً';
+    }
     if (!form.buildingNumber?.trim()) newErrors.buildingNumber = 'يرجى إدخال رقم العمارة / المبنى';
     if (!form.unitNumber?.trim()) newErrors.unitNumber = 'يرجى إدخال رقم الشاليه / الوحدة';
+
     const cleanPhone = cleanPhoneNumber(form.phoneNumber);
     if (!cleanPhone) {
       newErrors.phoneNumber = 'يرجى إدخال رقم الهاتف للتواصل';
-    } else if (cleanPhone.length < 10) {
-      newErrors.phoneNumber = 'يرجى إدخال رقم هاتف محمول صحيح (مثال: 01012345678)';
+    } else if (!/^\+?\d{8,20}$/.test(cleanPhone)) {
+      newErrors.phoneNumber = 'يرجى إدخال رقم هاتف صحيح (8 أرقام على الأقل بدون حروف)';
     }
+
+    const cleanWa = cleanPhoneNumber(form.whatsAppNumber);
+    if (!cleanWa) {
+      newErrors.whatsAppNumber = 'يرجى إدخال رقم الواتساب للتواصل';
+    } else if (!/^\+?\d{8,20}$/.test(cleanWa)) {
+      newErrors.whatsAppNumber = 'يرجى إدخال رقم واتساب صحيح (8 أرقام على الأقل بدون حروف)';
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!isAuthenticated) {
       toast.error('يرجى تسجيل الدخول أولاً لتقديم طلب عرض عقارك');
       return;
     }
+    setSubmitError('');
     if (!validate()) return;
 
     setSubmitting(true);
     try {
       const payload = {
-        villageId: parseInt(form.villageId, 10),
-        zoneId: parseInt(form.zoneId, 10),
+        villageId: form.villageId ? parseInt(form.villageId, 10) : null,
+        zoneId: form.zoneId ? parseInt(form.zoneId, 10) : null,
+        manualVillageName: form.villageId ? null : form.manualVillageName?.trim() || null,
+        manualZoneName: form.zoneId ? null : form.manualZoneName?.trim() || null,
+        purpose: form.purpose || 'Sale',
         buildingNumber: normalizeDigits(form.buildingNumber).trim(),
         unitNumber: normalizeDigits(form.unitNumber).trim(),
         phoneNumber: cleanPhoneNumber(form.phoneNumber),
+        whatsAppNumber: cleanPhoneNumber(form.whatsAppNumber) || null,
       };
 
       const res = await listingRequestService.submit(payload);
       const created = res.data;
       setSubmittedRequest(created);
       toast.success(res.message || 'تم إرسال طلبك بنجاح!');
+      refreshUser?.().catch(() => {});
       loadMyRequests();
     } catch (err) {
-      const msg = err.response?.data?.message || 'فشل إرسال الطلب. يرجى المحاولة مرة أخرى.';
+      const rawErrors = err?.errors || err?.response?.data?.errors || [];
+      const fieldErrors = mapFieldErrors({ errors: rawErrors });
+      if (fieldErrors.manualVillageName && !fieldErrors.villageId) {
+        fieldErrors.villageId = fieldErrors.manualVillageName;
+      }
+      if (fieldErrors.manualZoneName && !fieldErrors.zoneId) {
+        fieldErrors.zoneId = fieldErrors.manualZoneName;
+      }
+      if (Object.keys(fieldErrors).length > 0) {
+        setErrors((prev) => ({ ...prev, ...fieldErrors }));
+      }
+      const firstFieldMsg = Array.isArray(rawErrors) && rawErrors.length > 0 ? rawErrors[0].message : '';
+      const serverMsg =
+        err?.message === 'Network Error'
+          ? 'تعذر الاتصال بالخادم. يرجى التحقق من الاتصال والمحاولة مرة أخرى.'
+          : (err?.message || err?.response?.data?.message);
+      const msg =
+        serverMsg && serverMsg !== 'Validation failed.'
+          ? serverMsg
+          : firstFieldMsg || serverMsg || 'فشل إرسال الطلب. يرجى المحاولة مرة أخرى.';
+      setSubmitError(msg);
       toast.error(msg);
     } finally {
       setSubmitting(false);
@@ -183,12 +254,17 @@ export default function Sell() {
 
   const handleReset = () => {
     setSubmittedRequest(null);
+    setSubmitError('');
     setForm({
+      purpose: isRental ? 'Rent' : 'Sale',
       villageId: '',
+      manualVillageName: '',
       zoneId: '',
+      manualZoneName: '',
       buildingNumber: '',
       unitNumber: '',
       phoneNumber: user?.phoneNumber || '',
+      whatsAppNumber: user?.whatsAppNumber || '',
     });
     setErrors({});
   };
@@ -234,16 +310,20 @@ export default function Sell() {
         </div>
       </section>
 
-      {!isAuthenticated ? (
+      {authLoading ? (
+        <div className="sell-card">
+          <LoadingSkeleton count={4} />
+        </div>
+      ) : !isAuthenticated ? (
         <div className="sell-card auth-prompt-card text-center">
           <i className="bi bi-person-lock fs-1 text-primary mb-3 d-block" />
           <h3>تسجيل الدخول مطلوب</h3>
           <p className="text-muted mb-4">
             يرجى تسجيل الدخول بحسابك لمتابعة حالة طلب عرض العقار ومواعيد المعاينة مع فريق داركم.
           </p>
-          <div className="d-flex justify-content-center gap-3">
+          <div className="d-flex justify-content-center gap-3 flex-wrap">
             <Link to="/login?redirect=/sell" className="btn btn-brand">تسجيل الدخول</Link>
-            <Link to="/register" className="btn btn-outline-secondary">إنشاء حساب جديد</Link>
+            <Link to="/register?redirect=/sell" className="btn btn-outline-secondary">إنشاء حساب جديد</Link>
           </div>
         </div>
       ) : submittedRequest ? (
@@ -260,10 +340,26 @@ export default function Sell() {
             <strong dir="ltr">{submittedRequest.phoneNumber}</strong> لتحديد موعد المعاينة وزيارة الوحدة.
           </p>
           <div className="request-summary-box text-start my-4">
-            <div><strong>القرية:</strong> {submittedRequest.villageNameAr || submittedRequest.villageName}</div>
-            <div><strong>المنطقة:</strong> {submittedRequest.zoneNameAr || submittedRequest.zoneName}</div>
+            <div>
+              <strong>نوع الطلب:</strong> {submittedRequest.purpose === 'Rent' ? 'عرض للإيجار' : 'عرض للبيع'}
+            </div>
+            <div>
+              <strong>القرية:</strong> {submittedRequest.villageNameAr || submittedRequest.villageName}
+              {submittedRequest.manualVillageName && !submittedRequest.villageId && (
+                <span className="badge bg-warning-subtle text-dark ms-2">إدخال يدوي</span>
+              )}
+            </div>
+            <div>
+              <strong>المنطقة:</strong> {submittedRequest.zoneNameAr || submittedRequest.zoneName || 'غير محددة'}
+              {submittedRequest.manualZoneName && !submittedRequest.zoneId && (
+                <span className="badge bg-warning-subtle text-dark ms-2">إدخال يدوي</span>
+              )}
+            </div>
             <div><strong>رقم المبنى:</strong> {submittedRequest.buildingNumber}</div>
             <div><strong>رقم الوحدة:</strong> {submittedRequest.unitNumber}</div>
+            {submittedRequest.whatsAppNumber && (
+              <div><strong>الواتساب:</strong> <span dir="ltr">{submittedRequest.whatsAppNumber}</span></div>
+            )}
           </div>
           <div className="d-flex flex-wrap justify-content-center gap-3">
             <a
@@ -291,47 +387,87 @@ export default function Sell() {
           </p>
 
           <form onSubmit={handleSubmit} noValidate>
+            {submitError && (
+              <div className="alert alert-danger mb-3" role="alert">
+                {submitError}
+              </div>
+            )}
+
+            <FormField id="req-purpose" label="نوع العرض المطلوب" required error={errors.purpose}>
+              <div id="req-purpose" className="purpose-toggle" role="group" aria-label="نوع العرض المطلوب">
+                <button
+                  type="button"
+                  id="req-purpose-sale"
+                  className={`purpose-option ${form.purpose === 'Sale' ? 'active' : ''}`}
+                  aria-pressed={form.purpose === 'Sale'}
+                  onClick={() => {
+                    setForm((prev) => ({ ...prev, purpose: 'Sale' }));
+                    setErrors((prev) => ({ ...prev, purpose: '' }));
+                    setSubmitError('');
+                  }}
+                >
+                  <i className="bi bi-tag-fill" />
+                  <span>عرض للبيع</span>
+                </button>
+                <button
+                  type="button"
+                  id="req-purpose-rent"
+                  className={`purpose-option ${form.purpose === 'Rent' ? 'active' : ''}`}
+                  aria-pressed={form.purpose === 'Rent'}
+                  onClick={() => {
+                    setForm((prev) => ({ ...prev, purpose: 'Rent' }));
+                    setErrors((prev) => ({ ...prev, purpose: '' }));
+                    setSubmitError('');
+                  }}
+                >
+                  <i className="bi bi-calendar-check-fill" />
+                  <span>عرض للإيجار</span>
+                </button>
+              </div>
+            </FormField>
+
             <div className="form-grid-2">
               <FormField id="req-village" label="القرية بالساحل الشمالي" required error={errors.villageId}>
-                <select
+                <LocationCombobox
                   id="req-village"
-                  className={`form-select ${errors.villageId ? 'is-invalid' : ''}`}
-                  value={form.villageId}
-                  onChange={handleVillageChange}
+                  options={villages}
+                  selectedId={form.villageId}
+                  manualText={form.manualVillageName}
+                  onChange={handleVillageComboChange}
+                  placeholder={loadingVillages ? 'جاري تحميل القرى…' : 'ابحث واختر القرية أو اكتب اسمها…'}
                   disabled={loadingVillages}
-                >
-                  <option value="">{loadingVillages ? 'جاري تحميل القرى…' : 'اختر القرية…'}</option>
-                  {villages.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.nameAr ? `${v.nameAr} (${v.name})` : v.name}
-                    </option>
-                  ))}
-                </select>
+                  invalid={!!errors.villageId}
+                  emptyHint="لا توجد قرية مطابقة في القائمة — اكتب الاسم للمتابعة"
+                  ariaLabel="القرية بالساحل الشمالي"
+                />
+                {!form.villageId && form.manualVillageName?.trim() && (
+                  <small className="text-muted d-block mt-1">
+                    سيتم تسجيل اسم القرية يدويًا للمراجعة من فريق داركم.
+                  </small>
+                )}
               </FormField>
 
-              <FormField id="req-zone" label="المنطقة داخل القرية" required error={errors.zoneId}>
-                <select
+              <FormField id="req-zone" label="المنطقة داخل القرية (اختياري)" error={errors.zoneId}>
+                <LocationCombobox
                   id="req-zone"
-                  className={`form-select ${errors.zoneId ? 'is-invalid' : ''}`}
-                  value={form.zoneId}
-                  onChange={handleChange('zoneId')}
-                  disabled={!form.villageId || loadingZones}
-                >
-                  <option value="">
-                    {!form.villageId
-                      ? 'اختر القرية أولاً'
-                      : loadingZones
+                  options={form.villageId ? zones : []}
+                  selectedId={form.zoneId}
+                  manualText={form.manualZoneName}
+                  onChange={handleZoneComboChange}
+                  placeholder={
+                    loadingZones
                       ? 'جاري تحميل المناطق…'
-                      : zones.length === 0
-                      ? 'لا توجد مناطق متاحة لهذه القرية'
-                      : 'اختر المنطقة…'}
-                  </option>
-                  {zones.map((z) => (
-                    <option key={z.id} value={z.id}>
-                      {z.nameAr ? `${z.nameAr} (${z.name})` : z.name}
-                    </option>
-                  ))}
-                </select>
+                      : 'اختر المنطقة أو اكتب اسمها يدوياً…'
+                  }
+                  disabled={loadingZones}
+                  invalid={!!errors.zoneId}
+                  emptyHint={
+                    form.villageId
+                      ? 'لا توجد مناطق مسجلة لهذه القرية — يمكنك كتابة اسم المنطقة يدويًا'
+                      : 'اكتب اسم المنطقة يدويًا أو اختر القرية أولاً'
+                  }
+                  ariaLabel="المنطقة داخل القرية"
+                />
               </FormField>
             </div>
 
@@ -359,20 +495,46 @@ export default function Sell() {
               </FormField>
             </div>
 
-            <FormField id="req-phone" label="رقم الهاتف للتواصل وتنسيق المعاينة" required error={errors.phoneNumber}>
-              <input
-                id="req-phone"
-                type="tel"
-                dir="ltr"
-                placeholder="01XXXXXXXXX"
-                className={`form-control ${errors.phoneNumber ? 'is-invalid' : ''}`}
-                value={form.phoneNumber}
-                onChange={handleChange('phoneNumber')}
-              />
-              <small className="text-muted d-block mt-1">
-                سيتصل بك منسق المعاينات من داركم على هذا الرقم.
-              </small>
-            </FormField>
+            <div className="form-grid-2">
+              <FormField id="req-phone" label="رقم الهاتف للتواصل وتنسيق المعاينة" required error={errors.phoneNumber}>
+                <input
+                  id="req-phone"
+                  type="tel"
+                  dir="ltr"
+                  placeholder="01XXXXXXXXX"
+                  className={`form-control ${errors.phoneNumber ? 'is-invalid' : ''}`}
+                  value={form.phoneNumber}
+                  onChange={handleChange('phoneNumber')}
+                />
+                <small className="text-muted d-block mt-1">
+                  سيتصل بك منسق المعاينات من داركم على هذا الرقم.
+                </small>
+              </FormField>
+
+              <FormField id="req-whatsapp" label="رقم الواتساب" required error={errors.whatsAppNumber}>
+                <input
+                  id="req-whatsapp"
+                  type="tel"
+                  dir="ltr"
+                  placeholder="01XXXXXXXXX"
+                  className={`form-control ${errors.whatsAppNumber ? 'is-invalid' : ''}`}
+                  value={form.whatsAppNumber}
+                  onChange={handleChange('whatsAppNumber')}
+                />
+                <div className="d-flex align-items-center justify-content-between gap-2 mt-1">
+                  <small className="text-muted">لإرسال تفاصيل المعاينة بسرعة.</small>
+                  {form.phoneNumber && form.whatsAppNumber !== form.phoneNumber && (
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 sell-inline-action"
+                      onClick={handleUseSamePhoneForWhatsApp}
+                    >
+                      استخدام نفس رقم الهاتف
+                    </button>
+                  )}
+                </div>
+              </FormField>
+            </div>
 
             <div className="mt-4">
               <button
@@ -413,9 +575,19 @@ export default function Sell() {
                 return (
                   <div key={req.id} className="tracker-row">
                     <div>
-                      <div className="d-flex align-items-center gap-2 mb-1">
+                      <div className="d-flex align-items-center gap-2 mb-1 flex-wrap">
                         <strong>{req.villageNameAr || req.villageName}</strong>
-                        <span className="text-muted">· {req.zoneNameAr || req.zoneName}</span>
+                        {req.manualVillageName && !req.villageId && (
+                          <span className="badge bg-warning-subtle text-dark border">إدخال يدوي</span>
+                        )}
+                        {(req.zoneNameAr || req.zoneName) && (
+                          <span className="text-muted">· {req.zoneNameAr || req.zoneName}</span>
+                        )}
+                        {req.purpose && (
+                          <span className="badge bg-info-subtle text-dark border">
+                            {req.purpose === 'Rent' ? 'إيجار' : 'بيع'}
+                          </span>
+                        )}
                       </div>
                       <div className="text-meta">
                         <span>مبنى: {req.buildingNumber} · وحدة: {req.unitNumber}</span>

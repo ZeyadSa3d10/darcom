@@ -4,7 +4,7 @@ import Breadcrumbs from '../../components/Breadcrumbs/Breadcrumbs.jsx';
 import FormField, { mapFieldErrors } from '../../components/FormField/FormField.jsx';
 import ErrorState from '../../components/ErrorState/ErrorState.jsx';
 import LoadingSkeleton from '../../components/LoadingSkeleton/LoadingSkeleton.jsx';
-import RentalCalendar from '../../components/RentalCalendar/RentalCalendar.jsx';
+import RentalDateRangePicker from '../../components/RentalDateRangePicker/RentalDateRangePicker.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { cleanPhoneNumber, normalizeDigits } from '../../utils/phoneUtils.js';
@@ -24,10 +24,9 @@ export default function Checkout() {
   const { t, isRtl } = useSettings();
   useSeo({ title: `${isRtl ? 'طلب وحدة' : 'Request Property'} | Darcom Luxury Real Estate` });
   const { slug } = useParams();
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
 
   const [property, setProperty] = useState(null);
-  const [rentalPeriods, setRentalPeriods] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
   const [step, setStep] = useState(0);
@@ -40,6 +39,7 @@ export default function Checkout() {
     fullName: '',
     email: '',
     phone: '',
+    whatsAppNumber: '',
     country: 'Egypt',
     city: '',
     nationalId: '',
@@ -76,20 +76,13 @@ export default function Checkout() {
   }, [load]);
 
   useEffect(() => {
-    if (property && (property.purpose || '').toLowerCase() === 'rent') {
-      propertyService.rentalPeriods(property.id)
-        .then((r) => setRentalPeriods(r.data ?? []))
-        .catch(() => setRentalPeriods([]));
-    }
-  }, [property]);
-
-  useEffect(() => {
     if (user) {
       setCustomer((c) => ({
         ...c,
         fullName: c.fullName || user.fullName || '',
         email: c.email || user.email || '',
         phone: c.phone || user.phoneNumber || '',
+        whatsAppNumber: c.whatsAppNumber || user.whatsAppNumber || '',
       }));
     }
   }, [user]);
@@ -144,36 +137,57 @@ export default function Checkout() {
     setDetails((d) => ({ ...d, [key]: v }));
   };
 
-  const customerValid = customer.fullName.trim() && /.+@.+\..+/.test(customer.email.trim()) && customer.phone.trim().length >= 10;
+  const cleanTel = (v) => cleanPhoneNumber(normalizeDigits(v || ''));
+  const phoneDigitsLen = (v) => cleanTel(v).replace(/\D/g, '').length;
+  const customerValid =
+    customer.fullName.trim().length > 0 &&
+    /.+@.+\..+/.test(customer.email.trim()) &&
+    phoneDigitsLen(customer.phone) >= 8 &&
+    phoneDigitsLen(customer.whatsAppNumber) >= 8;
+
+  const validateStep1 = () => {
+    const errs = {};
+    if (!customer.fullName.trim()) {
+      errs.fullName = isRtl ? 'الاسم الكامل مطلوب.' : 'Full name is required.';
+    }
+    if (!/.+@.+\..+/.test(customer.email.trim())) {
+      errs.email = isRtl ? 'يرجى إدخال بريد إلكتروني صحيح.' : 'Please enter a valid email address.';
+    }
+    if (phoneDigitsLen(customer.phone) < 8) {
+      errs.phone = isRtl ? 'يرجى إدخال رقم هاتف صحيح (8 أرقام على الأقل).' : 'Please enter a valid phone number (at least 8 digits).';
+    }
+    if (phoneDigitsLen(customer.whatsAppNumber) < 8) {
+      errs.whatsAppNumber = isRtl ? 'يرجى إدخال رقم واتساب صحيح (8 أرقام على الأقل).' : 'Please enter a valid WhatsApp number (at least 8 digits).';
+    }
+    setFieldErrors(errs);
+    if (Object.keys(errs).length === 0) {
+      setStep(2);
+    }
+  };
 
   const validateStep2 = () => {
     const errs = {};
     if (isRental) {
       if (!details.startDate) {
-        errs.startDate = isRtl ? 'يرجى اختيار تاريخ بدء الإيجار.' : 'Please select a preferred start date.';
+        errs.startDate = isRtl ? 'يرجى اختيار تاريخ الوصول.' : 'Please select a check-in date.';
       }
       if (!details.endDate) {
-        errs.endDate = isRtl ? 'يرجى اختيار تاريخ انتهاء الإيجار.' : 'Please select a preferred end date.';
+        errs.endDate = isRtl ? 'يرجى اختيار تاريخ المغادرة.' : 'Please select a check-out date.';
+      }
+      if (details.startDate) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const s = new Date(details.startDate);
+        s.setHours(0, 0, 0, 0);
+        if (s < today) {
+          errs.startDate = isRtl ? 'لا يمكن اختيار تاريخ في الماضي.' : 'Check-in date cannot be in the past.';
+        }
       }
       if (details.startDate && details.endDate) {
         const s = new Date(details.startDate);
         const e = new Date(details.endDate);
         if (e <= s) {
-          errs.endDate = isRtl ? 'تاريخ الانتهاء يجب أن يكون بعد تاريخ البدء.' : 'End date must be strictly after the start date.';
-        } else {
-          // Central backend rental interval overlap check
-          const hasOverlap = rentalPeriods.some((p) => {
-            const pStart = new Date(p.startDate);
-            const pEnd = new Date(p.endDate);
-            return s < pEnd && e > pStart;
-          });
-          if (hasOverlap) {
-            const overlapMsg = isRtl
-              ? 'الفترة المحددة تتعارض مع حجز مؤكد مسبقاً في تقويم الوحدة.'
-              : 'Selected dates conflict with an existing confirmed rental period.';
-            errs.startDate = overlapMsg;
-            errs.endDate = overlapMsg;
-          }
+          errs.endDate = isRtl ? 'يجب أن يكون تاريخ المغادرة بعد تاريخ الوصول.' : 'Check-out date must be after check-in date.';
         }
       }
     }
@@ -189,13 +203,15 @@ export default function Checkout() {
     setSubmitError('');
     try {
       let res;
-      const cleanPhone = cleanPhoneNumber(customer.phone);
+      const cleanPhone = cleanTel(customer.phone);
+      const cleanWhatsApp = cleanTel(customer.whatsAppNumber);
       if (isRental) {
         res = await purchaseService.createBooking({
           propertyId: property.id,
           fullName: customer.fullName.trim(),
           email: customer.email.trim().toLowerCase(),
           phone: cleanPhone,
+          whatsAppNumber: cleanWhatsApp || null,
           startDate: details.startDate ? new Date(details.startDate).toISOString() : null,
           endDate: details.endDate ? new Date(details.endDate).toISOString() : null,
           duration: details.duration || null,
@@ -217,9 +233,12 @@ export default function Checkout() {
           financingRequired: details.financingRequired,
           preferredAppointment: details.preferredAppointment || null,
           timeline: details.timeline,
+          whatsAppNumber: cleanWhatsApp || null,
         });
       }
       setResult(res.data);
+      // Sync saved Phone & WhatsApp numbers back into AuthContext so future requests prefill immediately
+      refreshUser?.().catch(() => {});
       setStep(4);
       window.scrollTo(0, 0);
     } catch (err) {
@@ -300,8 +319,45 @@ export default function Checkout() {
             <FormField id="co-email" label={isRtl ? 'البريد الإلكتروني' : 'Email'} required error={fieldErrors.email}>
               <input id="co-email" type="email" className={`form-control ${fieldErrors.email ? 'is-invalid' : ''}`} value={customer.email} onChange={setC('email')} autoComplete="email" />
             </FormField>
-            <FormField id="co-phone" label={isRtl ? 'رقم الهاتف المحمول' : 'Phone'} required error={fieldErrors.phone}>
-              <input id="co-phone" type="tel" className={`form-control ${fieldErrors.phone ? 'is-invalid' : ''}`} value={customer.phone} onChange={setC('phone')} autoComplete="tel" />
+            <FormField id="co-phone" label={isRtl ? 'رقم الهاتف المحمول' : 'Phone Number'} required error={fieldErrors.phone}>
+              <input
+                id="co-phone"
+                type="tel"
+                dir="ltr"
+                className={`form-control ${fieldErrors.phone ? 'is-invalid' : ''}`}
+                value={customer.phone}
+                onChange={setC('phone')}
+                placeholder="+20 100 000 0000"
+                autoComplete="tel"
+              />
+            </FormField>
+            <FormField
+              id="co-whatsapp"
+              label={isRtl ? 'رقم الواتساب' : 'WhatsApp Number'}
+              required
+              error={fieldErrors.whatsAppNumber}
+              hint={
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none"
+                  onClick={() => setCustomer((c) => ({ ...c, whatsAppNumber: c.phone }))}
+                >
+                  {isRtl ? 'استخدام نفس رقم الهاتف' : 'Use same as phone'}
+                </button>
+              }
+            >
+              <input
+                id="co-whatsapp"
+                type="tel"
+                dir="ltr"
+                className={`form-control ${fieldErrors.whatsAppNumber ? 'is-invalid' : ''}`}
+                value={customer.whatsAppNumber}
+                onChange={(e) =>
+                  setCustomer((c) => ({ ...c, whatsAppNumber: cleanPhoneNumber(normalizeDigits(e.target.value)) }))
+                }
+                placeholder="+20 100 000 0000"
+                autoComplete="tel"
+              />
             </FormField>
             <FormField id="co-country" label={isRtl ? 'الدولة' : 'Country'} error={fieldErrors.country}>
               <input id="co-country" className="form-control" value={customer.country} onChange={setC('country')} autoComplete="country-name" />
@@ -327,7 +383,7 @@ export default function Checkout() {
             <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(0)}>
               {isRtl ? 'رجوع' : 'Back'}
             </button>
-            <button type="button" className="btn btn-brand" disabled={!customerValid} onClick={() => setStep(2)}>
+            <button type="button" className="btn btn-brand" onClick={validateStep1}>
               {isRtl ? 'متابعة' : 'Continue'}
             </button>
           </div>
@@ -363,45 +419,30 @@ export default function Checkout() {
               </div>
             </div>
           ) : (
-            <div>
-              {/* Interactive Rental Calendar for Tenant */}
+            <div className="checkout-rental-dates-wrap">
               <div className="mb-4">
-                <div className="d-flex align-items-center justify-content-between mb-2">
-                  <h6 className="fw-semibold m-0 d-flex align-items-center gap-2">
-                    <i className="bi bi-calendar2-range text-gold"></i>
-                    <span>{isRtl ? 'تقويم إتاحة الشاليه وفترات الحجز' : 'Rental Availability Calendar'}</span>
-                  </h6>
-                  <span className="text-muted small">
-                    {isRtl ? 'الأحمر = محجوز · الأخضر = متاح' : 'Red = Booked · Green = Available'}
-                  </span>
-                </div>
-                <RentalCalendar
-                  periods={rentalPeriods}
-                  selectedRange={{ startDate: details.startDate, endDate: details.endDate }}
+                <h6 className="fw-semibold mb-2 d-flex align-items-center gap-2">
+                  <i className="bi bi-calendar2-week text-gold"></i>
+                  <span>{isRtl ? 'تحديد فترة الإيجار المطلوبة' : 'Select Desired Stay Dates'}</span>
+                </h6>
+                <p className="text-muted small mb-3">
+                  {isRtl
+                    ? 'اختر تاريخي الوصول والمغادرة المطلوبين وسيقوم فريقنا بتأكيد الإتاحة والتواصل معك فوراً.'
+                    : 'Choose your preferred check-in and check-out dates. Our concierge team will verify availability and confirm with you promptly.'}
+                </p>
+                <RentalDateRangePicker
+                  startDate={details.startDate}
+                  endDate={details.endDate}
+                  startError={fieldErrors.startDate}
+                  endError={fieldErrors.endDate}
+                  onChange={({ startDate, endDate }) => {
+                    setDetails((d) => ({ ...d, startDate, endDate }));
+                    setFieldErrors((prev) => ({ ...prev, startDate: '', endDate: '' }));
+                  }}
                 />
               </div>
 
               <div className="form-grid">
-                <FormField id="co-start" label={isRtl ? 'تاريخ بدء الإيجار' : 'Rental start date'} required error={fieldErrors.startDate}>
-                  <input
-                    id="co-start"
-                    type="date"
-                    className={`form-control ${fieldErrors.startDate ? 'is-invalid' : ''}`}
-                    value={details.startDate}
-                    onChange={setD('startDate')}
-                    required
-                  />
-                </FormField>
-                <FormField id="co-end" label={isRtl ? 'تاريخ انتهاء الإيجار' : 'Rental end date'} required error={fieldErrors.endDate}>
-                  <input
-                    id="co-end"
-                    type="date"
-                    className={`form-control ${fieldErrors.endDate ? 'is-invalid' : ''}`}
-                    value={details.endDate}
-                    onChange={setD('endDate')}
-                    required
-                  />
-                </FormField>
                 <FormField id="co-duration" label={isRtl ? 'مدة الإقامة المتوقعة' : 'Intended stay duration'} error={fieldErrors.duration}>
                   <select id="co-duration" className="form-select" value={details.duration} onChange={setD('duration')}>
                     <option value="Weekend (2-3 days)">{isRtl ? 'عطلة نهاية أسبوع (2-3 أيام)' : 'Weekend (2-3 days)'}</option>
@@ -436,7 +477,8 @@ export default function Checkout() {
             <div><dt>{isRtl ? 'السعر' : 'Price'}</dt><dd>{formatPrice(property.price, property.currency)}{isRental ? (isRtl ? ' / شهرياً' : ' / mo') : ''}</dd></div>
             <div><dt>{isRtl ? 'الاسم' : 'Name'}</dt><dd>{customer.fullName}</dd></div>
             <div><dt>{isRtl ? 'البريد' : 'Email'}</dt><dd>{customer.email}</dd></div>
-            <div><dt>{isRtl ? 'الهاتف' : 'Phone'}</dt><dd>{customer.phone}</dd></div>
+            <div><dt>{isRtl ? 'الهاتف' : 'Phone'}</dt><dd dir="ltr">{customer.phone}</dd></div>
+            {customer.whatsAppNumber && <div><dt>{isRtl ? 'الواتساب' : 'WhatsApp'}</dt><dd dir="ltr">{customer.whatsAppNumber}</dd></div>}
             {!isRental && <div><dt>{isRtl ? 'طريقة الدفع' : 'Payment'}</dt><dd>{details.paymentMethod}{details.financingRequired ? (isRtl ? ' · مع تسهيلات' : ' · financing needed') : ''}</dd></div>}
             {!isRental && <div><dt>{isRtl ? 'الجدول الزمني' : 'Timeline'}</dt><dd>{details.timeline}</dd></div>}
             {isRental && (
@@ -462,7 +504,23 @@ export default function Checkout() {
             </div>
           </div>
 
-          {submitError && <div className="alert alert-danger" role="alert">{submitError}</div>}
+          {submitError && (
+            <div className="alert alert-danger d-flex flex-wrap align-items-center justify-content-between gap-2" role="alert">
+              <span>{submitError}</span>
+              {isRental && (
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger"
+                  onClick={() => {
+                    setSubmitError('');
+                    setStep(2);
+                  }}
+                >
+                  {isRtl ? 'تغيير التواريخ' : 'Change Dates'}
+                </button>
+              )}
+            </div>
+          )}
           <div className="wizard-nav">
             <button type="button" className="btn btn-outline-secondary" onClick={() => setStep(2)} disabled={submitting}>
               {isRtl ? 'رجوع' : 'Back'}

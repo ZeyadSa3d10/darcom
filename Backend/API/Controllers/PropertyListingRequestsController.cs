@@ -4,6 +4,7 @@ using Application.Features.ViewingRequests.Commands;
 using Application.Features.ViewingRequests.Queries;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -17,6 +18,7 @@ namespace API.Controllers;
 public sealed class PropertyListingRequestsController : ApiBaseController
 {
     [HttpPost]
+    [EnableRateLimiting("public-write")]
     [ProducesResponseType(typeof(ApiResponse<PropertyListingRequestDto>), 201)]
     [ProducesResponseType(typeof(ApiResponse<PropertyListingRequestDto>), 422)]
     public Task<ActionResult<ApiResponse<PropertyListingRequestDto>>> Create(
@@ -25,6 +27,7 @@ public sealed class PropertyListingRequestsController : ApiBaseController
         => SendAsync(new CreatePropertyListingRequestCommand(CurrentUserId(), request), ct);
 
     [HttpGet("my")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListingRequestDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PropertyListingRequestDto>>>> My(
         [FromQuery] int page = 1,
@@ -33,6 +36,7 @@ public sealed class PropertyListingRequestsController : ApiBaseController
         => SendAsync(new GetMyListingRequestsQuery(CurrentUserId(), page, pageSize), ct);
 
     [HttpGet("{id:int}")]
+    [EnableRateLimiting("api-read")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(ApiResponse<PropertyListingRequestDto>), 200)]
     [ProducesResponseType(404)]

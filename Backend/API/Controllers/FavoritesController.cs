@@ -4,6 +4,7 @@ using Application.Services;
 using Application.Validators;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -23,6 +24,7 @@ public sealed class FavoritesController : ApiBaseController
     /// <response code="201">Added.</response>
     /// <response code="404">Property not found.</response>
     [HttpPost]
+    [EnableRateLimiting("favorite-write")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 201)]
     [ProducesResponseType(404)]
     public Task<ActionResult<ApiResponse<object?>>> Add(
@@ -32,6 +34,7 @@ public sealed class FavoritesController : ApiBaseController
         => ValidateAndExecute(validator, request, () => _favorites.AddAsync(CurrentUserId(), request.PropertyId, ct), ct);
 
     [HttpDelete("{propertyId:int}")]
+    [EnableRateLimiting("favorite-write")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     public async Task<ActionResult<ApiResponse<object?>>> Remove(int propertyId, CancellationToken ct)
     {
@@ -40,6 +43,7 @@ public sealed class FavoritesController : ApiBaseController
     }
 
     [HttpGet("my")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListDto>>), 200)]
     public async Task<ActionResult<ApiResponse<PagedResult<PropertyListDto>>>> My(
         [FromQuery] int page = 1, [FromQuery] int pageSize = 12, CancellationToken ct = default)

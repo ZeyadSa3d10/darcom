@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -7,5 +8,6 @@ namespace API.Controllers;
 public sealed class HealthController : ControllerBase
 {
     [HttpGet]
+    [EnableRateLimiting("api-read")]
     public IActionResult Get() => Ok(new { success = true, message = "Darcom API is running." });
 }

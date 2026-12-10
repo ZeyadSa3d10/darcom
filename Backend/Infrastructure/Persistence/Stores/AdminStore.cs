@@ -45,52 +45,129 @@ public sealed class AdminStore : IAdminStore
             UnreadInquiries: await _db.PropertyInquiries.CountAsync(i => !i.IsRead, ct));
     }
 
-    public async Task<PagedResult<AdminUserDto>> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default)
+    public async Task<PagedResult<AdminUserDto>> GetUsersAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.Users.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.ToLowerInvariant();
-            query = query.Where(u => u.FullName.ToLower().Contains(term) || (u.Email != null && u.Email.ToLower().Contains(term)));
+            var term = search.Trim().ToLowerInvariant();
+            query = query.Where(u => u.FullName.ToLower().Contains(term)
+                || (u.Email != null && u.Email.ToLower().Contains(term))
+                || (u.PhoneNumber != null && u.PhoneNumber.ToLower().Contains(term)));
         }
+
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            var normalizedRole = role.Trim().ToUpperInvariant();
+            query = query.Where(u =>
+                (from ur in _db.UserRoles
+                 join r in _db.Roles on ur.RoleId equals r.Id
+                 where ur.UserId == u.Id && r.NormalizedName == normalizedRole
+                 select ur).Any());
+        }
+
         query = query.OrderByDescending(u => u.CreatedAt);
         var total = await query.CountAsync(ct);
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
 
-        var items = await (from u in query.Skip((page - 1) * pageSize).Take(pageSize)
-                           let roleName = (from ur in _db.UserRoles
-                                           join r in _db.Roles on ur.RoleId equals r.Id
-                                           where ur.UserId == u.Id
-                                           select r.Name).FirstOrDefault()
-                           select new AdminUserDto(
-                               u.Id,
-                               u.FullName,
-                               u.Email ?? string.Empty,
-                               u.PhoneNumber,
-                               roleName ?? "Buyer",
-                               u.IsActive,
-                               u.CreatedAt))
+        var rawUsers = await query
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                Email = u.Email ?? string.Empty,
+                u.PhoneNumber,
+                u.WhatsAppNumber,
+                u.IsActive,
+                u.CreatedAt
+            })
             .ToListAsync(ct);
+
+        var userIds = rawUsers.Select(u => u.Id).ToList();
+        var rolesLookup = userIds.Count == 0
+            ? new Dictionary<int, List<string>>()
+            : (await (from ur in _db.UserRoles.AsNoTracking()
+                      join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                      where userIds.Contains(ur.UserId) && r.Name != null
+                      select new { ur.UserId, RoleName = r.Name! })
+                .ToListAsync(ct))
+                .GroupBy(x => x.UserId)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName).Distinct().OrderBy(x => x).ToList());
+
+        var items = rawUsers.Select(u =>
+        {
+            var userRoles = rolesLookup.TryGetValue(u.Id, out var list) && list.Count > 0
+                ? list
+                : new List<string> { "Buyer" };
+            var primary = (!string.IsNullOrWhiteSpace(role)
+                && userRoles.FirstOrDefault(r => r.Equals(role.Trim(), StringComparison.OrdinalIgnoreCase)) is { } matchedRole)
+                ? matchedRole
+                : userRoles[0];
+
+            return new AdminUserDto(
+                u.Id,
+                u.FullName,
+                u.Email,
+                u.PhoneNumber,
+                primary,
+                u.IsActive,
+                u.CreatedAt,
+                userRoles,
+                u.WhatsAppNumber);
+        }).ToList();
 
         return new PagedResult<AdminUserDto>(items, page, pageSize, total, totalPages);
     }
 
+    public Task<List<string>> GetRolesAsync(CancellationToken ct = default)
+        => _db.Roles.AsNoTracking()
+            .Where(r => r.Name != null && r.NormalizedName != "BROKER")
+            .OrderBy(r => r.Name)
+            .Select(r => r.Name!)
+            .ToListAsync(ct);
+
     public async Task<AdminUserDto?> GetUserAsync(int userId, CancellationToken ct = default)
-        => await (from u in _db.Users.AsNoTracking()
-                  where u.Id == userId
-                  let roleName = (from ur in _db.UserRoles
-                                  join r in _db.Roles on ur.RoleId equals r.Id
-                                  where ur.UserId == u.Id
-                                  select r.Name).FirstOrDefault()
-                  select new AdminUserDto(
-                      u.Id,
-                      u.FullName,
-                      u.Email ?? string.Empty,
-                      u.PhoneNumber,
-                      roleName ?? "Buyer",
-                      u.IsActive,
-                      u.CreatedAt))
+    {
+        var user = await _db.Users.AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => new
+            {
+                u.Id,
+                u.FullName,
+                Email = u.Email ?? string.Empty,
+                u.PhoneNumber,
+                u.WhatsAppNumber,
+                u.IsActive,
+                u.CreatedAt
+            })
             .FirstOrDefaultAsync(ct);
+
+        if (user is null) return null;
+
+        var userRoles = await (from ur in _db.UserRoles.AsNoTracking()
+                               join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                               where ur.UserId == userId && r.Name != null
+                               select r.Name!)
+            .Distinct()
+            .OrderBy(r => r)
+            .ToListAsync(ct);
+
+        if (userRoles.Count == 0)
+            userRoles.Add("Buyer");
+
+        return new AdminUserDto(
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.PhoneNumber,
+            userRoles[0],
+            user.IsActive,
+            user.CreatedAt,
+            userRoles,
+            user.WhatsAppNumber);
+    }
 
     public async Task<(int Id, string OldRole)?> SetUserRoleAsync(int userId, string roleName, CancellationToken ct = default)
     {

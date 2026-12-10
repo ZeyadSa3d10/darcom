@@ -1,0 +1,14 @@
+.property-plan-section{margin-block:2rem;padding:clamp(1.1rem,3vw,2rem);border:1px solid rgba(20,66,79,.14);border-radius:20px;background:#fff;box-shadow:0 12px 34px rgba(14,42,51,.06)}
+.property-plan-heading h2{font-size:clamp(1.3rem,2.3vw,1.8rem);font-weight:800;color:#0e2a33;margin:.45rem 0}
+.property-plan-heading p{color:#68777a;margin:0 0 1.2rem}
+.property-plan-kicker{font-size:.75rem;letter-spacing:.08em;font-weight:800;color:#9a7844}.property-plan-kicker i{margin-inline-end:.35rem}
+.property-plan-tabs{display:flex;flex-wrap:wrap;gap:.6rem;border-bottom:1px solid #e6ebeb;margin-bottom:1rem}
+.property-plan-tabs button{border:0;border-bottom:3px solid transparent;background:transparent;padding:.75rem 1rem;color:#526267;font-weight:700}
+.property-plan-tabs button.active{color:#0e2a33;border-color:#c9a86a}
+.property-plan-image-card{background:#0b2027;border-radius:14px;padding:clamp(.5rem,2vw,1rem);overflow:hidden}
+.property-plan-image-button{position:relative;display:block;width:100%;border:0;background:transparent;padding:0;cursor:zoom-in}
+.property-plan-image-button img{display:block;width:100%;max-height:75vh;object-fit:contain;margin:auto}
+.property-plan-image-button span{position:absolute;inset:auto 1rem 1rem auto;background:rgba(8,27,34,.88);color:#fff;border:1px solid rgba(201,168,106,.65);border-radius:999px;padding:.5rem .8rem;font-size:.85rem}
+.property-area-table-wrap{overflow-x:auto;border:1px solid #e5ebeb;border-radius:12px}.property-area-table{width:100%;border-collapse:collapse;min-width:560px}.property-area-table th,.property-area-table td{padding:.85rem 1rem;text-align:start;border-bottom:1px solid #e9eeee}.property-area-table th{background:#0e2a33;color:white;font-weight:700}.property-area-table tbody tr:last-child td{border-bottom:0}.property-area-table tbody tr:nth-child(even){background:#f7f9f8}.property-area-table td strong{color:#785d35}
+.property-plan-empty{display:flex;align-items:center;gap:.8rem;padding:1.2rem;border-radius:12px;background:#f6f8f7;color:#617176}.property-plan-empty i{font-size:1.35rem;color:#aa8955}.property-plan-empty p{margin:0}
+.property-plan-lightbox{position:fixed;z-index:2000;inset:0;background:rgba(3,12,16,.94);display:flex;align-items:center;justify-content:center;padding:3rem 1rem}.property-plan-lightbox img{max-width:100%;max-height:90vh;object-fit:contain}.property-plan-lightbox button{position:absolute;inset-block-start:1rem;inset-inline-end:1rem;border:1px solid #fff;background:rgba(255,255,255,.12);color:white;border-radius:50%;width:44px;height:44px}

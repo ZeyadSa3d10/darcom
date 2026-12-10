@@ -13,6 +13,7 @@ public sealed class Role : IdentityRole<int>
 public sealed class User : IdentityUser<int>
 {
     public string FullName { get; set; } = string.Empty;
+    public string? WhatsAppNumber { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }

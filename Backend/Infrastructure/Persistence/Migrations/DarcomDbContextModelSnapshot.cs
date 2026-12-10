@@ -396,6 +396,9 @@ namespace Infrastructure.Persistence.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AdminNotes")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
@@ -441,8 +444,25 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("SuggestedEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("SuggestedPropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SuggestedStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SuggestionStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
 
@@ -454,6 +474,8 @@ namespace Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("Status");
+
+                    b.HasIndex("SuggestedPropertyId");
 
                     b.HasIndex("PropertyId", "RenterId", "Status")
                         .IsUnique()
@@ -1263,6 +1285,10 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<int?>("Floor")
                         .HasColumnType("int");
 
+                    b.Property<string>("FloorPlanImageUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
                     b.Property<string>("FurnishedStatus")
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
@@ -1324,6 +1350,10 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<string>("RejectionReason")
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("RentalAvailabilityVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
 
                     b.Property<bool>("SeaView")
                         .HasColumnType("bit");
@@ -1416,6 +1446,50 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasIndex("AmenityId");
 
                     b.ToTable("PropertyAmenities");
+                });
+
+            modelBuilder.Entity("Domain.Entities.PropertyAreaItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("Area")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Length")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("PropertyId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RoomName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("Width")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PropertyId", "SortOrder");
+
+                    b.ToTable("PropertyAreaItems", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.PropertyDocument", b =>
@@ -1571,6 +1645,10 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<int?>("UserId")
                         .HasColumnType("int");
 
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PropertyId");
@@ -1605,6 +1683,14 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("InspectionDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ManualVillageName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ManualZoneName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -1612,6 +1698,10 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("PropertyId")
                         .HasColumnType("int");
+
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<string>("RequestNumber")
                         .IsRequired()
@@ -1632,10 +1722,14 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("int");
 
-                    b.Property<int>("VillageId")
+                    b.Property<int?>("VillageId")
                         .HasColumnType("int");
 
-                    b.Property<int>("ZoneId")
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<int?>("ZoneId")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
@@ -1703,6 +1797,14 @@ namespace Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("EndDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ManualVillageName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<string>("ManualZoneName")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
                     b.Property<decimal?>("MaxPrice")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
@@ -1735,6 +1837,10 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("VillageId")
                         .HasColumnType("int");
+
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.Property<int?>("ZoneId")
                         .HasColumnType("int");
@@ -2030,6 +2136,10 @@ namespace Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
+
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
 
                     b.HasKey("Id");
 
@@ -2424,6 +2534,10 @@ namespace Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("WhatsAppNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
@@ -2737,9 +2851,16 @@ namespace Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Domain.Entities.Property", "SuggestedProperty")
+                        .WithMany()
+                        .HasForeignKey("SuggestedPropertyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Property");
 
                     b.Navigation("Renter");
+
+                    b.Navigation("SuggestedProperty");
                 });
 
             modelBuilder.Entity("Domain.Entities.BrokerProfile", b =>
@@ -2982,6 +3103,17 @@ namespace Infrastructure.Persistence.Migrations
                     b.Navigation("Property");
                 });
 
+            modelBuilder.Entity("Domain.Entities.PropertyAreaItem", b =>
+                {
+                    b.HasOne("Domain.Entities.Property", "Property")
+                        .WithMany("AreaItems")
+                        .HasForeignKey("PropertyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Property");
+                });
+
             modelBuilder.Entity("Domain.Entities.PropertyDocument", b =>
                 {
                     b.HasOne("Domain.Entities.Property", "Property")
@@ -3054,14 +3186,12 @@ namespace Infrastructure.Persistence.Migrations
                     b.HasOne("Domain.Entities.Village", "Village")
                         .WithMany()
                         .HasForeignKey("VillageId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Domain.Entities.Zone", "Zone")
                         .WithMany()
                         .HasForeignKey("ZoneId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("AssignedAdmin");
 
@@ -3314,6 +3444,8 @@ namespace Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Domain.Entities.Property", b =>
                 {
+                    b.Navigation("AreaItems");
+
                     b.Navigation("BrokerRequests");
 
                     b.Navigation("Documents");

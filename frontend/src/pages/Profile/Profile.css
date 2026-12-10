@@ -503,6 +503,15 @@
   box-shadow: 0 8px 25px rgba(14, 42, 51, 0.08);
 }
 
+.request-property-image {
+  width: 100%;
+  height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: .9rem;
+  background: #eef2f2;
+}
+
 .request-card-header {
   display: flex;
   align-items: center;

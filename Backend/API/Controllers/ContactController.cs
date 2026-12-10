@@ -12,7 +12,7 @@ namespace API.Controllers;
 public sealed class ContactController : ApiBaseController
 {
     [HttpPost]
-    [EnableRateLimiting("auth")]
+    [EnableRateLimiting("public-write")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 201)]
     [ProducesResponseType(typeof(ApiResponse<object?>), 422)]
     public Task<ActionResult<ApiResponse<object?>>> Submit(

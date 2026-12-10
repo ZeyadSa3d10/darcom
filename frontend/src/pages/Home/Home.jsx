@@ -14,9 +14,8 @@ import { useCmsSeo } from '../../hooks/useCmsSeo.js';
 import { useRevealScope } from '../../hooks/useRevealScope.js';
 import './Home.css';
 
-// Self-hosted launch poster (public/images/hero-sokhna.svg).
-// TODO(launch): replace SVGs under public/images with licensed WebP photos.
-const HERO_POSTER = '/images/hero-sokhna.svg';
+// Self-hosted neutral North Coast backdrop poster (public/images/hero-sahel.svg).
+const HERO_POSTER = '/images/hero-sahel.svg';
 
 const TYPE_ICONS = {
   chalet: 'bi-water',
@@ -34,7 +33,7 @@ const TYPE_ICONS = {
 
 const TYPE_METADATA = {
   chalet: {
-    image: '/images/hero-sokhna.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-water',
     accentTag: 'Beachfront Living',
@@ -52,7 +51,7 @@ const TYPE_METADATA = {
     arTagline: 'حمامات سباحة خاصة وحدائق واسعة راقية',
   },
   penthouse: {
-    image: '/images/hero-cairo.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-building',
     accentTag: 'Sky Penthouses',
@@ -61,7 +60,7 @@ const TYPE_METADATA = {
     arTagline: 'تراسات بانورامية وإطلالات سحابية واسعة',
   },
   townhouse: {
-    image: '/images/hero-cairo.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-houses-fill',
     accentTag: 'Gated Compounds',
@@ -70,7 +69,7 @@ const TYPE_METADATA = {
     arTagline: 'خصوصية عائلية عصرية داخل أرقى الكمبوندات',
   },
   duplex: {
-    image: '/images/hero-gouna.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-layers-fill',
     accentTag: 'Multi-level Space',
@@ -79,16 +78,16 @@ const TYPE_METADATA = {
     arTagline: 'طابقان بتصميم عصري وأسقف مرتفعة فخمة',
   },
   apartment: {
-    image: '/images/hero-cairo.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-building-check',
     accentTag: 'Prime Addresses',
     accentTagAr: 'مواقع استراتيجية',
-    defaultTagline: 'Serviced luxury homes & prime urban addresses',
-    arTagline: 'شقق فندقية راقية بمواقع حيوية متميزة',
+    defaultTagline: 'Serviced luxury homes & coastal residences',
+    arTagline: 'شقق فندقية راقية بإطلالات ساحلية متميزة',
   },
   studio: {
-    image: '/images/hero-gouna.svg',
+    image: '/images/hero-sahel.svg',
     fallback: '/images/property-fallback.svg',
     icon: 'bi-box-seam',
     accentTag: 'Smart Investment',
@@ -106,15 +105,6 @@ const DEFAULT_ARCH_TYPES = [
   { name: 'Duplex', slug: 'duplex' },
   { name: 'Apartment', slug: 'apartment' },
   { name: 'Studio', slug: 'studio' },
-];
-
-const NORTH_COAST_VILLAGES = [
-  { id: 1, name: 'Marassi', nameAr: 'مراسي', slug: 'marassi', blurb: 'Sidi Abdel Rahman · Marina & Golf', img: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=1200&q=80', propertiesCount: 5 },
-  { id: 2, name: 'Hacienda Bay', nameAr: 'هاسيندا باي', slug: 'hacienda-bay', blurb: 'Palm Hills · Golf & Lake', img: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=1200&q=80', propertiesCount: 4 },
-  { id: 3, name: 'Telal', nameAr: 'تلال الساحل', slug: 'telal', blurb: 'Sidi Abdel Rahman · Pure Shoreline', img: 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=1200&q=80', propertiesCount: 3 },
-  { id: 4, name: 'Amwaj', nameAr: 'أمواج', slug: 'amwaj', blurb: 'Sidi Abdel Rahman · Vibrant Community', img: 'https://images.unsplash.com/photo-1571003123894-1f0594d2b5d9?auto=format&fit=crop&w=1200&q=80', propertiesCount: 4 },
-  { id: 5, name: 'Mountain View Ras El Hekma', nameAr: 'ماونتن فيو رأس الحكمة', slug: 'mountain-view-ras-el-hekma', blurb: 'Ras El Hekma · Turquoise Bay', img: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1200&q=80', propertiesCount: 3 },
-  { id: 6, name: 'Silversands', nameAr: 'سيلفرساندز', slug: 'silversands', blurb: 'Sidi Heneish · Ultra-luxury Waterfront', img: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=1200&q=80', propertiesCount: 3 },
 ];
 
 function SectionHead({ kicker, title, linkTo, linkLabel, isRtl }) {
@@ -135,7 +125,7 @@ function SectionHead({ kicker, title, linkTo, linkLabel, isRtl }) {
 
 export default function Home() {
   const { t, isRtl } = useSettings();
-  const { purpose, isRental, isSale, purposeLabelAr, purposeLabelEn } = usePurpose();
+  const { purpose, canonicalPurpose, isRental, isSale, purposeLabelAr, purposeLabelEn, withPurposeUrl } = usePurpose();
   const scopeRef = useRevealScope(':scope > section:not(.hero)');
   const cmsSeo = useCmsSeo('home');
   useSeo({
@@ -152,7 +142,8 @@ export default function Home() {
 
   // CMS dynamic content states with default fallbacks
   const [heroSlides, setHeroSlides] = useState(null);
-  const [villages, setVillages] = useState(NORTH_COAST_VILLAGES);
+  const [villages, setVillages] = useState([]);
+  const [villagesLoading, setVillagesLoading] = useState(true);
   const [typesMeta, setTypesMeta] = useState(TYPE_METADATA);
   const [premiumContent, setPremiumContent] = useState(null);
   const [whyUsItems, setWhyUsItems] = useState(null);
@@ -207,7 +198,13 @@ export default function Home() {
           } catch (_) {}
         }
         if (map['hero.slides'] && Array.isArray(map['hero.slides']) && map['hero.slides'].length > 0) {
-          setHeroSlides(map['hero.slides']);
+          const sahelSlides = map['hero.slides'].filter((s) => {
+            const key = `${s.key || ''} ${s.defaultKicker || ''} ${s.defaultBadge || ''}`.toLowerCase();
+            return !key.includes('sokhna') && !key.includes('cairo') && !key.includes('gouna');
+          });
+          if (sahelSlides.length > 0) {
+            setHeroSlides(sahelSlides);
+          }
         }
         if (map['home.types'] && typeof map['home.types'] === 'object') {
           setTypesMeta((prev) => ({ ...prev, ...map['home.types'] }));
@@ -220,12 +217,18 @@ export default function Home() {
       }
     }).catch(() => {});
 
-    // Load active North Coast villages with property counts
-    locationService.getVillages().then((res) => {
-      if (res?.data && Array.isArray(res.data) && res.data.length > 0) {
-        setVillages(res.data);
-      }
-    }).catch(() => {});
+    // Load active North Coast villages directly from backend DB (no hardcoded destinations)
+    setVillagesLoading(true);
+    locationService.getVillages()
+      .then((res) => {
+        if (res?.data && Array.isArray(res.data)) {
+          setVillages(res.data);
+        } else {
+          setVillages([]);
+        }
+      })
+      .catch(() => setVillages([]))
+      .finally(() => setVillagesLoading(false));
   }, [loadFeatured, loadInvestment]);
 
   return (
@@ -238,7 +241,7 @@ export default function Home() {
         <SectionHead
           kicker={isRental ? (isRtl ? 'وحدات إيجار مختارة' : 'Handpicked Rentals') : (isRtl ? 'عقارات مختارة للبيع' : t('home.featuredKicker', 'Handpicked'))}
           title={isRental ? (isRtl ? 'أبرز وحدات الإيجار بالساحل الشمالي' : 'Featured North Coast Rentals') : (isRtl ? 'أبرز عقارات الشراء بالساحل الشمالي' : t('home.featuredTitle', 'Featured properties'))}
-          linkTo={`/properties?purpose=${purpose}`}
+          linkTo={withPurposeUrl('/properties')}
           linkLabel={isRental ? (isRtl ? 'عرض كل وحدات الإيجار' : 'View all rentals') : (isRtl ? 'عرض كل العقارات' : t('home.browseAll', 'Browse all'))}
           isRtl={isRtl}
         />
@@ -286,7 +289,7 @@ export default function Home() {
               >
                 <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'}`}></i>
               </button>
-              <Link to="/properties" className="btn-explore-all-arch">
+              <Link to={withPurposeUrl('/properties')} className="btn-explore-all-arch">
                 <span>{t('home.browseAll', 'View all')}</span>
                 <i className={`bi ${isRtl ? 'bi-arrow-left' : 'bi-arrow-right'} ms-1`}></i>
               </Link>
@@ -308,7 +311,7 @@ export default function Home() {
               return (
                 <Link
                   key={tItem.slug}
-                  to={`/properties?type=${tItem.slug}`}
+                  to={withPurposeUrl('/properties', { type: tItem.slug })}
                   className="arch-card"
                 >
                   <div className="arch-card-media">
@@ -359,27 +362,47 @@ export default function Home() {
         <SectionHead
           kicker={t('nav.topDestinations', isRtl ? 'وجهات الساحل الشمالي' : 'North Coast Destinations')}
           title={t('home.popularVillages', isRtl ? 'أشهر قرى الساحل الشمالي' : 'Premier North Coast Villages')}
-          linkTo="/properties"
+          linkTo={withPurposeUrl('/properties')}
           linkLabel={t('home.browseAll', isRtl ? 'استكشف كافة الوحدات' : 'Explore all listings')}
           isRtl={isRtl}
         />
         <div className="location-mosaic">
-          {villages.map((v, i) => {
-            const villageName = isRtl ? (v.nameAr || v.name) : (v.name || v.nameAr);
-            const secondaryName = isRtl
-              ? (v.name && v.name !== villageName ? v.name : '')
-              : (v.nameAr && v.nameAr !== villageName ? v.nameAr : '');
-            const fallbackImg = NORTH_COAST_VILLAGES[i % NORTH_COAST_VILLAGES.length]?.img || '/images/hero-sahel.svg';
-            const displayImg = v.imageUrl || fallbackImg;
-            const count = v.propertiesCount != null ? v.propertiesCount : counts[v.id];
+          {villagesLoading ? (
+            [0, 1, 2, 3].map((idx) => (
+              <div
+                key={`v-skel-${idx}`}
+                className={`location-tile skeleton-pulse ${idx === 0 ? 'large' : ''}`}
+                style={{ minHeight: '220px', background: 'rgba(20, 66, 79, 0.08)' }}
+                aria-hidden="true"
+              />
+            ))
+          ) : villages.length === 0 ? (
+            <div className="w-100 text-center py-4 text-muted">
+              {isRtl ? 'جاري تحديث قائمة قرى الساحل الشمالي.' : 'North Coast villages catalog is being updated.'}
+            </div>
+          ) : (
+            villages.map((v, i) => {
+              const villageName = isRtl ? (v.nameAr || v.name) : (v.name || v.nameAr);
+              const secondaryName = isRtl
+                ? (v.name && v.name !== villageName ? v.name : '')
+                : (v.nameAr && v.nameAr !== villageName ? v.nameAr : '');
+              const count = v.propertiesCount != null ? v.propertiesCount : counts[v.id];
 
-            return (
-              <Link
-                key={v.id || v.slug || i}
-                to={`/properties?villageId=${v.id}`}
-                className={`location-tile ${i === 0 ? 'large' : ''}`}
-              >
-                <img src={displayImg} alt={villageName} loading="lazy" />
+              return (
+                <Link
+                  key={v.id || v.slug || i}
+                  to={withPurposeUrl('/properties', { villageId: v.id })}
+                  className={`location-tile ${i === 0 ? 'large' : ''}`}
+                >
+                  <img
+                    src={v.imageUrl || '/images/hero-sahel.svg'}
+                    alt={villageName}
+                    loading="lazy"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = '/images/hero-sahel.svg';
+                    }}
+                  />
                 <span className="location-shade" aria-hidden="true"></span>
                 <span className="location-meta">
                   <strong>{villageName}</strong>
@@ -391,7 +414,8 @@ export default function Home() {
                 </span>
               </Link>
             );
-          })}
+          })
+          )}
         </div>
       </section>
 
@@ -426,7 +450,7 @@ export default function Home() {
                 </>
               )}
             </ul>
-            <Link to="/properties?featured=true" className="btn btn-gold">
+            <Link to={withPurposeUrl('/properties', { featured: 'true' })} className="btn btn-gold">
               {t('home.browseAll', 'View premium listings')} <i className={`bi ${isRtl ? 'bi-arrow-left' : 'bi-arrow-right'} ms-1`}></i>
             </Link>
           </div>

@@ -18,7 +18,8 @@ public sealed record DashboardDto(
 
 public sealed record AdminUserDto(
     int Id, string FullName, string Email, string? PhoneNumber,
-    string Role, bool IsActive, DateTime CreatedAt);
+    string Role, bool IsActive, DateTime CreatedAt,
+    List<string>? Roles = null, string? WhatsAppNumber = null);
 
 public sealed record SetUserRoleRequest(string Role);
 

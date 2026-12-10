@@ -4,6 +4,7 @@ using Application.Stores;
 using Domain.Entities;
 using Domain.Enums;
 using Domain.Rules;
+using Microsoft.Extensions.Options;
 
 namespace Application.Services;
 
@@ -13,12 +14,19 @@ public interface IRequestService
     Task<ServiceResult<PurchaseRequestDto>> CreatePurchaseAsync(int buyerId, CreatePurchaseRequest request, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<PurchaseRequestDto>>> MyPurchasesAsync(int buyerId, int page, int pageSize, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<PurchaseRequestDto>>> AllPurchasesAsync(string? status, int page, int pageSize, CancellationToken ct = default);
+    Task<ServiceResult<PurchaseRequestDto>> GetPurchaseByIdAsync(int id, CancellationToken ct = default);
     Task<ServiceResult<PurchaseRequestDto>> SetPurchaseStatusAsync(int adminId, int id, UpdateRequestStatusRequest request, string? ipAddress, CancellationToken ct = default);
 
     // Booking (Rentals - Requirement 9)
     Task<ServiceResult<BookingRequestDto>> CreateBookingAsync(int renterId, CreateBookingRequest request, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<BookingRequestDto>>> MyBookingsAsync(int renterId, int page, int pageSize, CancellationToken ct = default);
     Task<ServiceResult<PagedResult<BookingRequestDto>>> AllBookingsAsync(string? status, int page, int pageSize, CancellationToken ct = default);
+    Task<ServiceResult<BookingRequestDto>> GetBookingByIdAsync(int id, CancellationToken ct = default);
+    Task<ServiceResult<BookingAvailabilityDto>> CheckBookingAvailabilityAsync(int bookingRequestId, CancellationToken ct = default);
+    Task<ServiceResult<List<AvailableRentalDateDto>>> GetNearestAvailableRentalDatesAsync(int bookingRequestId, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<PropertyListDto>>> SearchAlternativeRentalsAsync(
+        int bookingRequestId, int? villageId, int? propertyTypeId, int? bedrooms, int page, int pageSize,
+        CancellationToken ct = default);
     Task<ServiceResult<BookingRequestDto>> SetBookingStatusAsync(int adminId, int id, UpdateRequestStatusRequest request, string? ipAddress, CancellationToken ct = default);
 
     // Broker Workflows (Requirements 7 & 8)
@@ -60,13 +68,16 @@ public sealed class RequestService : IRequestService
     private readonly IPropertyStore _properties;
     private readonly IEngagementStore _engagement;
     private readonly IAuditWriter _audit;
+    private readonly RentalAvailabilityOptions _rentalOptions;
 
-    public RequestService(IRequestStore store, IPropertyStore properties, IEngagementStore engagement, IAuditWriter audit)
+    public RequestService(IRequestStore store, IPropertyStore properties, IEngagementStore engagement, IAuditWriter audit,
+        IOptions<RentalAvailabilityOptions>? rentalOptions = null)
     {
         _store = store;
         _properties = properties;
         _engagement = engagement;
         _audit = audit;
+        _rentalOptions = rentalOptions?.Value ?? new RentalAvailabilityOptions();
     }
 
     // -------------------------------------------------------------
@@ -100,6 +111,7 @@ public sealed class RequestService : IRequestService
                 FullName = request.FullName.Trim(),
                 Email = request.Email.Trim().ToLowerInvariant(),
                 Phone = request.Phone.Trim(),
+                WhatsAppNumber = string.IsNullOrWhiteSpace(request.WhatsAppNumber) ? null : request.WhatsAppNumber.Trim(),
                 Country = request.Country,
                 City = request.City,
                 NationalId = request.NationalId,
@@ -112,6 +124,7 @@ public sealed class RequestService : IRequestService
                 Timeline = request.Timeline
             };
             await _store.AddPurchaseAsync(entity, ct);
+            await _store.SyncUserContactAsync(buyerId, entity.Phone, entity.WhatsAppNumber, ct);
             await _store.SaveChangesAsync(ct);
             entity.RequestNumber = $"PR-{DateTime.UtcNow:yyyy}-{entity.Id:D6}";
             await _store.SaveChangesAsync(ct);
@@ -125,7 +138,7 @@ public sealed class RequestService : IRequestService
         await _audit.LogAsync(buyerId, "purchase-request.created", "PurchaseRequest",
             entity.Id.ToString(), null, entity.RequestNumber, null, ct);
 
-        var dto = await _store.GetPurchaseDtoAsync(entity.Id, ct);
+        var dto = await _store.GetPurchaseDtoAsync(entity.Id, ct, includeAdminFields: false);
         return ServiceResult<PurchaseRequestDto>.Created(dto!,
             "Your request has been submitted. Our team will contact you shortly — this is not a completed purchase.");
     }
@@ -136,6 +149,14 @@ public sealed class RequestService : IRequestService
     public async Task<ServiceResult<PagedResult<PurchaseRequestDto>>> AllPurchasesAsync(string? status, int page, int pageSize, CancellationToken ct = default)
         => ServiceResult<PagedResult<PurchaseRequestDto>>.Ok(
             await _store.GetAllPurchasesAsync(status, Math.Max(1, page), Math.Clamp(pageSize, 1, 50), ct));
+
+    public async Task<ServiceResult<PurchaseRequestDto>> GetPurchaseByIdAsync(int id, CancellationToken ct = default)
+    {
+        var dto = await _store.GetPurchaseDtoAsync(id, ct, includeAdminFields: true);
+        return dto is null
+            ? ServiceResult<PurchaseRequestDto>.NotFound("Purchase request not found.")
+            : ServiceResult<PurchaseRequestDto>.Ok(dto);
+    }
 
     public async Task<ServiceResult<PurchaseRequestDto>> SetPurchaseStatusAsync(int adminId, int id, UpdateRequestStatusRequest request, string? ipAddress, CancellationToken ct = default)
     {
@@ -198,9 +219,6 @@ public sealed class RequestService : IRequestService
                     throw new RequestFailure(422, "End date must be after start date.",
                         new() { new("End date must be after start date.", "endDate") });
 
-                if (await _store.HasOverlappingRentalPeriodAsync(request.PropertyId, request.StartDate.Value, request.EndDate.Value, null, ct))
-                    throw new RequestFailure(409, "Property already has a confirmed rental reservation for the requested dates.",
-                        new() { new("Overlapping confirmed reservation.", "dates") });
             }
 
             entity = new BookingRequest
@@ -212,12 +230,14 @@ public sealed class RequestService : IRequestService
                 FullName = request.FullName.Trim(),
                 Email = request.Email.Trim().ToLowerInvariant(),
                 Phone = request.Phone.Trim(),
+                WhatsAppNumber = string.IsNullOrWhiteSpace(request.WhatsAppNumber) ? null : request.WhatsAppNumber.Trim(),
                 StartDate = request.StartDate,
                 EndDate = request.EndDate,
                 Duration = request.Duration,
                 Notes = request.Notes
             };
             await _store.AddBookingAsync(entity, ct);
+            await _store.SyncUserContactAsync(renterId, entity.Phone, entity.WhatsAppNumber, ct);
             await _store.SaveChangesAsync(ct);
             entity.RequestNumber = $"BR-{DateTime.UtcNow:yyyy}-{entity.Id:D6}";
             await _store.SaveChangesAsync(ct);
@@ -227,11 +247,14 @@ public sealed class RequestService : IRequestService
             await _engagement.AddNotificationAsync(adminId, "New rental request",
                 $"{request.FullName} requested rental of {entity.Property?.Title ?? $"property #{entity.PropertyId}"} ({entity.RequestNumber}).",
                 "booking-request", ct);
+        await _engagement.AddNotificationAsync(renterId, "Rental request received",
+            $"Your rental request {entity.RequestNumber} is awaiting Admin review. Dates are not reserved until the Admin confirms it.",
+            "booking-request-received", ct);
         await _engagement.SaveChangesAsync(ct);
         await _audit.LogAsync(renterId, "booking-request.created", "BookingRequest",
             entity.Id.ToString(), null, entity.RequestNumber, null, ct);
 
-        var dto = await _store.GetBookingDtoAsync(entity.Id, ct);
+        var dto = await _store.GetBookingDtoAsync(entity.Id, ct, includeAdminFields: false);
         return ServiceResult<BookingRequestDto>.Created(dto!,
             "Your rental request has been submitted. Our team will contact you shortly.");
     }
@@ -244,48 +267,175 @@ public sealed class RequestService : IRequestService
         => ServiceResult<PagedResult<BookingRequestDto>>.Ok(
             await _store.GetAllBookingsAsync(status, Math.Max(1, page), Math.Clamp(pageSize, 1, 50), ct));
 
+    public async Task<ServiceResult<BookingRequestDto>> GetBookingByIdAsync(int id, CancellationToken ct = default)
+    {
+        var dto = await _store.GetBookingDtoAsync(id, ct, includeAdminFields: true);
+        if (dto is null)
+            return ServiceResult<BookingRequestDto>.NotFound("Rental request not found.");
+        return ServiceResult<BookingRequestDto>.Ok(dto);
+    }
+
+    public async Task<ServiceResult<BookingAvailabilityDto>> CheckBookingAvailabilityAsync(
+        int bookingRequestId, CancellationToken ct = default)
+    {
+        var booking = await _store.GetBookingDtoAsync(bookingRequestId, ct, includeAdminFields: true);
+        if (booking is null)
+            return ServiceResult<BookingAvailabilityDto>.NotFound("Rental request not found.");
+        if (!booking.StartDate.HasValue || !booking.EndDate.HasValue
+            || booking.EndDate.Value <= booking.StartDate.Value)
+            return ServiceResult<BookingAvailabilityDto>.Fail("The rental request has no valid check-in/check-out range.", 422);
+
+        var periods = await _store.GetRentalPeriodsForPropertyAsync(booking.Property.Id, ct);
+        var conflict = periods.FirstOrDefault(period =>
+            period.StartDate < booking.EndDate.Value && period.EndDate > booking.StartDate.Value);
+        return ServiceResult<BookingAvailabilityDto>.Ok(new BookingAvailabilityDto(
+            booking.Id, booking.Property.Id, booking.Property.Title, booking.StartDate.Value,
+            booking.EndDate.Value, conflict is null,
+            conflict is null ? null : new BookingConflictDto(
+                booking.StartDate.Value, booking.EndDate.Value, conflict.StartDate, conflict.EndDate,
+                conflict.BookingRequestId.HasValue ? "Confirmed" : "Blocked")));
+    }
+
+    public async Task<ServiceResult<List<AvailableRentalDateDto>>> GetNearestAvailableRentalDatesAsync(
+        int bookingRequestId, CancellationToken ct = default)
+    {
+        var booking = await _store.GetBookingDtoAsync(bookingRequestId, ct, includeAdminFields: true);
+        if (booking is null)
+            return ServiceResult<List<AvailableRentalDateDto>>.NotFound("Rental request not found.");
+        if (!booking.StartDate.HasValue || !booking.EndDate.HasValue
+            || booking.EndDate.Value <= booking.StartDate.Value)
+            return ServiceResult<List<AvailableRentalDateDto>>.Fail("The rental request has no valid check-in/check-out range.", 422);
+
+        var periods = await _store.GetRentalPeriodsForPropertyAsync(booking.Property.Id, ct);
+        return ServiceResult<List<AvailableRentalDateDto>>.Ok(
+            FindNearestAvailableRentalDates(booking.StartDate.Value, booking.EndDate.Value, periods));
+    }
+
+    public async Task<ServiceResult<PagedResult<PropertyListDto>>> SearchAlternativeRentalsAsync(
+        int bookingRequestId, int? villageId, int? propertyTypeId, int? bedrooms,
+        int page, int pageSize, CancellationToken ct = default)
+    {
+        var booking = await _store.GetBookingDtoAsync(bookingRequestId, ct, includeAdminFields: true);
+        if (booking is null)
+            return ServiceResult<PagedResult<PropertyListDto>>.NotFound("Rental request not found.");
+        if (!booking.StartDate.HasValue || !booking.EndDate.HasValue
+            || booking.EndDate.Value <= booking.StartDate.Value)
+            return ServiceResult<PagedResult<PropertyListDto>>.Fail("The rental request has no valid date range.", 422);
+
+        var query = new PropertyQuery
+        {
+            Purpose = "Rent",
+            StartDate = booking.StartDate.Value,
+            EndDate = booking.EndDate.Value,
+            VillageId = villageId,
+            PropertyTypeId = propertyTypeId,
+            Bedrooms = bedrooms,
+            ExactBedrooms = bedrooms.HasValue,
+            ExcludePropertyId = booking.Property.Id,
+            Page = Math.Max(1, page),
+            PageSize = Math.Clamp(pageSize, 1, 50),
+            Sort = "price_asc"
+        };
+        return ServiceResult<PagedResult<PropertyListDto>>.Ok(
+            await _properties.SearchAsync(query, includeAllStatuses: false, ct));
+    }
+
+    private List<AvailableRentalDateDto> FindNearestAvailableRentalDates(
+        DateTime requestedStart, DateTime requestedEnd, IReadOnlyCollection<RentalPeriod> periods)
+    {
+        var horizonDays = Math.Clamp(_rentalOptions.SuggestionHorizonDays, 30, 730);
+        var suggestionCount = Math.Clamp(_rentalOptions.MaxDateSuggestions, 1, 10);
+        var today = DateTime.UtcNow.Date;
+        var duration = Math.Max(1, (requestedEnd.Date - requestedStart.Date).Days);
+        var lastStart = today.AddDays(horizonDays - duration);
+        if (lastStart < today) return new();
+
+        var candidates = new List<(DateTime Start, DateTime End, int Distance)>();
+        for (var start = today; start <= lastStart; start = start.AddDays(1))
+        {
+            var end = start.AddDays(duration);
+            if (periods.Any(period => period.StartDate < end && period.EndDate > start))
+                continue;
+            candidates.Add((start, end, Math.Abs((start - requestedStart.Date).Days)));
+        }
+
+        return candidates
+            .OrderBy(candidate => candidate.Distance)
+            .ThenBy(candidate => candidate.Start)
+            .Take(suggestionCount)
+            .OrderBy(candidate => candidate.Start)
+            .Select(candidate => new AvailableRentalDateDto(candidate.Start, candidate.End))
+            .ToList();
+    }
+
     public async Task<ServiceResult<BookingRequestDto>> SetBookingStatusAsync(int adminId, int id, UpdateRequestStatusRequest request, string? ipAddress, CancellationToken ct = default)
     {
-        var entity = await _store.GetBookingAsync(id, ct);
-        if (entity is null)
-            return ServiceResult<BookingRequestDto>.NotFound("Request not found.");
-
         var next = Enum.Parse<RequestStatus>(request.Status.Replace(" ", ""), true);
-        if (!RequestRules.CanTransition(entity.Status, next))
-            return ServiceResult<BookingRequestDto>.Fail(
-                $"Cannot move request from {entity.Status} to {next}.", 422,
-                new() { new("Illegal status transition.", "status") });
-
-        var old = entity.Status;
+        BookingRequest? entity = null;
+        var old = RequestStatus.Pending;
+        var confirmationPropertyId = 0;
+        DateTime? confirmationStart = null;
+        DateTime? confirmationEnd = null;
 
         try
         {
             await _store.ExecuteInTransactionAsync(async () =>
             {
+                // The request, shared availability token, and conflict query are all read
+                // after the transaction starts, so each confirmation checks current state.
+                entity = await _store.GetBookingAsync(id, ct);
+                if (entity is null)
+                    throw new RequestFailure(404, "Request not found.");
+                if (!RequestRules.CanTransition(entity.Status, next))
+                    throw new RequestFailure(422, $"Cannot move request from {entity.Status} to {next}.",
+                        new() { new("Illegal status transition.", "status") });
+
+                old = entity.Status;
+                var hasConfirmationOverride = request.ConfirmedPropertyId.HasValue
+                    || request.ConfirmedStartDate.HasValue
+                    || request.ConfirmedEndDate.HasValue;
+                if (hasConfirmationOverride && next != RequestStatus.Approved)
+                    throw new RequestFailure(422, "Confirmed property and dates can only be supplied when approving a rental request.");
+                if (hasConfirmationOverride && (!request.ConfirmedPropertyId.HasValue
+                    || !request.ConfirmedStartDate.HasValue || !request.ConfirmedEndDate.HasValue))
+                    throw new RequestFailure(422, "A confirmed property, check-in, and check-out must be supplied together.");
+
+                confirmationPropertyId = request.ConfirmedPropertyId ?? entity.PropertyId;
+                confirmationStart = request.ConfirmedStartDate ?? entity.StartDate;
+                confirmationEnd = request.ConfirmedEndDate ?? entity.EndDate;
+
                 // Confirming a booking reservation creates a confirmed RentalPeriod
                 if (next == RequestStatus.Approved && entity.Status != RequestStatus.Approved)
                 {
-                    if (entity.StartDate.HasValue && entity.EndDate.HasValue)
-                    {
-                        // Proper half-open date-overlap check: Existing.StartDate < Requested.EndDate && Existing.EndDate > Requested.StartDate
-                        if (await _store.HasOverlappingRentalPeriodAsync(entity.PropertyId, entity.StartDate.Value, entity.EndDate.Value, null, ct))
-                        {
-                            throw new RequestFailure(409, "Cannot approve: this property has an overlapping confirmed rental reservation.",
-                                new() { new("Property has an overlapping confirmed reservation for these dates.", "status") });
-                        }
+                    if (!confirmationStart.HasValue || !confirmationEnd.HasValue
+                        || confirmationEnd.Value <= confirmationStart.Value)
+                        throw new RequestFailure(422, "A valid check-in and check-out date range is required before confirming a rental.",
+                            new() { new("Valid rental dates are required.", "dates") });
 
-                        var confirmedReservation = new RentalPeriod
-                        {
-                            PropertyId = entity.PropertyId,
-                            BookingRequestId = entity.Id,
-                            StartDate = entity.StartDate.Value,
-                            EndDate = entity.EndDate.Value,
-                            RenterName = entity.FullName,
-                            RenterPhone = entity.Phone,
-                            Notes = $"Confirmed from {entity.RequestNumber}"
-                        };
-                        await _store.AddRentalPeriodAsync(confirmedReservation, ct);
+                    var confirmationProperty = await _store.GetPropertyAsync(confirmationPropertyId, ct);
+                    if (confirmationProperty is null || confirmationProperty.Purpose != PropertyPurpose.Rent
+                        || !PropertyRules.CanAcceptRentalRequest(confirmationProperty.Status))
+                        throw new RequestFailure(409, "This chalet is no longer eligible for rental confirmation.");
+
+                    // Half-open range: existing start < requested end && existing end > requested start.
+                    if (await _store.HasOverlappingRentalPeriodAsync(confirmationPropertyId,
+                        confirmationStart.Value, confirmationEnd.Value, null, ct))
+                    {
+                        throw new RequestFailure(409, "Cannot confirm: this property has an overlapping active rental reservation.",
+                            new() { new("Property has an overlapping active reservation for these dates.", "status") });
                     }
+
+                    var confirmedReservation = new RentalPeriod
+                    {
+                        PropertyId = confirmationPropertyId,
+                        BookingRequestId = entity.Id,
+                        StartDate = confirmationStart.Value,
+                        EndDate = confirmationEnd.Value,
+                        RenterName = entity.FullName,
+                        RenterPhone = entity.Phone,
+                        Notes = $"Confirmed from {entity.RequestNumber}"
+                    };
+                    await _store.AddRentalPeriodAsync(confirmedReservation, ct);
                 }
                 else if (entity.Status == RequestStatus.Approved && next != RequestStatus.Approved)
                 {
@@ -294,17 +444,36 @@ public sealed class RequestService : IRequestService
                 }
 
                 entity.Status = next;
+                entity.AdminNotes = request.AdminNotes;
                 entity.UpdatedAt = DateTime.UtcNow;
                 await _store.SaveChangesAsync(ct);
             }, ct);
         }
         catch (RequestFailure rf)
         {
+            if (rf.StatusCode == 409 && confirmationStart.HasValue && confirmationEnd.HasValue)
+            {
+                // The transaction has rolled back. Re-read the current reservations so the
+                // Admin receives current conflict dates after a stale availability token.
+                var currentPeriods = await _store.GetRentalPeriodsForPropertyAsync(confirmationPropertyId, ct);
+                var conflict = currentPeriods.FirstOrDefault(period =>
+                    period.StartDate < confirmationEnd.Value && period.EndDate > confirmationStart.Value);
+                if (conflict is not null)
+                {
+                    var conflictMessage = $"Cannot confirm this rental. An active reservation overlaps {conflict.StartDate:yyyy-MM-dd} to {conflict.EndDate:yyyy-MM-dd}.";
+                    return ServiceResult<BookingRequestDto>.Conflict(conflictMessage,
+                        new() { new(conflictMessage, "dates") });
+                }
+            }
+            if (rf.StatusCode == 404)
+                return ServiceResult<BookingRequestDto>.NotFound(rf.Message);
             return ServiceResult<BookingRequestDto>.Fail(rf.Message, rf.StatusCode, rf.Errors);
         }
 
+        if (entity is null)
+            return ServiceResult<BookingRequestDto>.NotFound("Request not found.");
         await _engagement.AddNotificationAsync(entity.RenterId, $"Request {entity.RequestNumber}: {next}",
-            $"Your rental request for {entity.Property?.Title ?? "the property"} is now {next}.", "request-status", ct);
+            $"Your rental request {entity.RequestNumber} is now {next}.", "request-status", ct);
         await _engagement.SaveChangesAsync(ct);
         await _audit.LogAsync(adminId, "booking-request.status", "BookingRequest",
             entity.Id.ToString(), old.ToString(), next.ToString(), ipAddress, ct);
@@ -735,16 +904,40 @@ public sealed class RequestService : IRequestService
                 return ServiceResult<PropertyRequirementDto>.Fail("End date must be after start date.", 422);
         }
 
+        int? villageId = request.VillageId.HasValue && request.VillageId.Value > 0 ? request.VillageId.Value : null;
+        string? manualVillageName = villageId.HasValue || string.IsNullOrWhiteSpace(request.ManualVillageName)
+            ? null
+            : request.ManualVillageName.Trim();
+
+        if (villageId.HasValue && !await _store.VillageExistsAsync(villageId.Value, ct))
+            return ServiceResult<PropertyRequirementDto>.Fail("Village not found.", 422,
+                new() { new("Village not found.", "villageId") });
+
+        int? zoneId = request.ZoneId.HasValue && request.ZoneId.Value > 0 ? request.ZoneId.Value : null;
+        string? manualZoneName = zoneId.HasValue || string.IsNullOrWhiteSpace(request.ManualZoneName)
+            ? null
+            : request.ManualZoneName.Trim();
+
+        if (zoneId.HasValue)
+        {
+            if (!villageId.HasValue || !await _store.ZoneBelongsToVillageAsync(zoneId.Value, villageId.Value, ct))
+                return ServiceResult<PropertyRequirementDto>.Fail("Selected zone does not belong to the selected village.", 422,
+                    new() { new("Selected zone does not belong to the selected village.", "zoneId") });
+        }
+
         var req = new PropertyRequirement
         {
             UserId = userId,
             CustomerName = request.CustomerName.Trim(),
             CustomerEmail = request.CustomerEmail.Trim().ToLowerInvariant(),
             CustomerPhone = request.CustomerPhone.Trim(),
+            WhatsAppNumber = string.IsNullOrWhiteSpace(request.WhatsAppNumber) ? null : request.WhatsAppNumber.Trim(),
             Purpose = purpose,
             PropertyTypeId = request.PropertyTypeId,
-            VillageId = request.VillageId,
-            ZoneId = request.ZoneId,
+            VillageId = villageId,
+            ZoneId = zoneId,
+            ManualVillageName = manualVillageName,
+            ManualZoneName = manualZoneName,
             MinPrice = request.MinPrice,
             MaxPrice = request.MaxPrice,
             Bedrooms = request.Bedrooms,
@@ -756,6 +949,8 @@ public sealed class RequestService : IRequestService
         };
 
         await _store.AddPropertyRequirementAsync(req, ct);
+        if (userId.HasValue && userId.Value > 0)
+            await _store.SyncUserContactAsync(userId.Value, req.CustomerPhone, req.WhatsAppNumber, ct);
         await _store.SaveChangesAsync(ct);
 
         foreach (var adminId in await _store.GetAdminUserIdsAsync(ct))
@@ -782,15 +977,32 @@ public sealed class RequestService : IRequestService
         if (req is null)
             return ServiceResult<PropertyRequirementDto>.NotFound("Requirement not found.");
 
-        if (!Enum.TryParse<RequestStatus>(request.Status.Replace(" ", ""), true, out var nextStatus))
-            return ServiceResult<PropertyRequirementDto>.Fail("Invalid requirement status.", 422);
+        if (!RequestRules.TryParseLeadStatus(request.Status, out var nextStatus))
+            return ServiceResult<PropertyRequirementDto>.Fail(
+                RequestRules.LeadStatusValidationMessage,
+                422,
+                new() { new(RequestRules.LeadStatusValidationMessage, "status") });
 
+        if (request.AssignedStaffId.HasValue && !await _store.UserExistsAsync(request.AssignedStaffId.Value, ct))
+            return ServiceResult<PropertyRequirementDto>.Fail(
+                "Assigned staff user was not found.",
+                422,
+                new() { new("Assigned staff user was not found.", "assignedStaffId") });
+
+        var oldStatus = req.Status;
         req.Status = nextStatus;
-        if (request.AssignedStaffId.HasValue)
+        if (request.Notes is not null)
+            req.Notes = request.Notes.Trim();
+        if (request.ClearAssignedStaff && !request.AssignedStaffId.HasValue)
+            req.AssignedStaffId = null;
+        else if (request.AssignedStaffId.HasValue)
             req.AssignedStaffId = request.AssignedStaffId.Value;
         req.UpdatedAt = DateTime.UtcNow;
 
         await _store.SaveChangesAsync(ct);
+
+        await _audit.LogAsync(adminId, "requirement.status", "PropertyRequirement",
+            req.Id.ToString(), oldStatus.ToString(), nextStatus.ToString(), null, ct);
 
         var dto = await _store.GetPropertyRequirementDtoAsync(req.Id, ct);
         return ServiceResult<PropertyRequirementDto>.Ok(dto!, $"Requirement status updated to {nextStatus}.");
@@ -799,26 +1011,55 @@ public sealed class RequestService : IRequestService
     // User Property Listing Requests ("اعرض عقارك")
     public async Task<ServiceResult<PropertyListingRequestDto>> CreateListingRequestAsync(int userId, CreatePropertyListingRequest request, CancellationToken ct = default)
     {
-        if (!await _store.VillageExistsAsync(request.VillageId, ct))
-            return ServiceResult<PropertyListingRequestDto>.Fail("Village not found.", 422,
-                new() { new("Village not found.", "villageId") });
+        int? villageId = request.VillageId.HasValue && request.VillageId.Value > 0 ? request.VillageId.Value : null;
+        string? manualVillageName = villageId.HasValue || string.IsNullOrWhiteSpace(request.ManualVillageName)
+            ? null
+            : request.ManualVillageName.Trim();
 
-        if (!await _store.ZoneBelongsToVillageAsync(request.ZoneId, request.VillageId, ct))
-            return ServiceResult<PropertyListingRequestDto>.Fail("Selected zone does not belong to the selected village.", 422,
-                new() { new("Selected zone does not belong to the selected village.", "zoneId") });
+        if (villageId.HasValue)
+        {
+            if (!await _store.VillageExistsAsync(villageId.Value, ct))
+                return ServiceResult<PropertyListingRequestDto>.Fail("Village not found.", 422,
+                    new() { new("Village not found.", "villageId") });
+        }
+        else if (string.IsNullOrWhiteSpace(manualVillageName))
+        {
+            return ServiceResult<PropertyListingRequestDto>.Fail("Village is required — select a village or enter its name.", 422,
+                new() { new("Village is required.", "manualVillageName") });
+        }
 
-        if (await _store.HasActiveListingRequestAsync(request.VillageId, request.BuildingNumber, request.UnitNumber, ct))
+        int? zoneId = request.ZoneId.HasValue && request.ZoneId.Value > 0 ? request.ZoneId.Value : null;
+        string? manualZoneName = zoneId.HasValue || string.IsNullOrWhiteSpace(request.ManualZoneName)
+            ? null
+            : request.ManualZoneName.Trim();
+
+        if (zoneId.HasValue)
+        {
+            if (!villageId.HasValue || !await _store.ZoneBelongsToVillageAsync(zoneId.Value, villageId.Value, ct))
+                return ServiceResult<PropertyListingRequestDto>.Fail("Selected zone does not belong to the selected village.", 422,
+                    new() { new("Selected zone does not belong to the selected village.", "zoneId") });
+        }
+
+        if (await _store.HasActiveListingRequestAsync(villageId, manualVillageName, request.BuildingNumber, request.UnitNumber, ct))
             return ServiceResult<PropertyListingRequestDto>.Fail("يوجد طلب نشط بالفعل لهذه الوحدة قيد المراجعة / An active listing request already exists for this unit.", 409);
+
+        var purpose = string.IsNullOrWhiteSpace(request.Purpose)
+            ? null
+            : (request.Purpose.Trim().Equals("Rent", StringComparison.OrdinalIgnoreCase) ? "Rent" : "Sale");
 
         var entity = new PropertyListingRequest
         {
             RequestNumber = "PENDING",
             UserId = userId,
-            VillageId = request.VillageId,
-            ZoneId = request.ZoneId,
+            VillageId = villageId,
+            ZoneId = zoneId,
+            ManualVillageName = manualVillageName,
+            ManualZoneName = manualZoneName,
+            Purpose = purpose,
             BuildingNumber = request.BuildingNumber.Trim(),
             UnitNumber = request.UnitNumber.Trim(),
             PhoneNumber = request.PhoneNumber.Trim(),
+            WhatsAppNumber = string.IsNullOrWhiteSpace(request.WhatsAppNumber) ? null : request.WhatsAppNumber.Trim(),
             Status = ListingRequestStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };
@@ -826,6 +1067,7 @@ public sealed class RequestService : IRequestService
         await _store.ExecuteInTransactionAsync(async () =>
         {
             await _store.AddListingRequestAsync(entity, ct);
+            await _store.SyncUserContactAsync(userId, entity.PhoneNumber, entity.WhatsAppNumber, ct);
             await _store.SaveChangesAsync(ct);
 
             entity.RequestNumber = $"PLR-{DateTime.UtcNow:yyyy}-{entity.Id:D6}";

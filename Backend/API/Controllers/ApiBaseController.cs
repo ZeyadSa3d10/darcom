@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Application.Common;
 using Application.Services;
+using API.Security;
 using FluentValidation;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
@@ -77,20 +78,20 @@ public abstract class ApiBaseController : ControllerBase
     private static string ToCamel(string name)
         => string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];
 
+    private ICurrentUser CurrentUser => HttpContext.RequestServices.GetRequiredService<ICurrentUser>();
+
     protected int CurrentUserId()
-        => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? User.FindFirstValue("sub")
-            ?? throw new UnauthorizedAccessException());
+        => CurrentUser.UserId ?? throw new UnauthorizedAccessException();
 
     protected int? TryGetCurrentUserId()
     {
-        var idStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-        return int.TryParse(idStr, out var id) ? id : null;
+        return CurrentUser.UserId;
     }
 
     protected string? CurrentRole()
-        => User.FindFirstValue(ClaimTypes.Role);
+        => new[] { "Admin", "Agent", "Seller" }.FirstOrDefault(CurrentUser.HasRole)
+            ?? CurrentUser.Roles.FirstOrDefault();
 
     protected bool IsAdmin()
-        => User.IsInRole("Admin");
+        => CurrentUser.HasRole("Admin");
 }

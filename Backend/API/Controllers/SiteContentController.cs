@@ -3,6 +3,7 @@ using Application.DTOs;
 using Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -20,6 +21,7 @@ public sealed class SiteContentController : ApiBaseController
 
     /// <summary>Fetch a single content block by key.</summary>
     [HttpGet("{key}")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<SiteContentDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<SiteContentDto>), 404)]
     public async Task<ActionResult<ApiResponse<SiteContentDto>>> GetByKey(string key, CancellationToken ct)
@@ -32,6 +34,7 @@ public sealed class SiteContentController : ApiBaseController
 
     /// <summary>Fetch multiple content blocks. Pass keys as comma-separated query param.</summary>
     [HttpGet]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<Dictionary<string, string>>), 200)]
     public async Task<ActionResult<ApiResponse<Dictionary<string, string>>>> GetBulk(
         [FromQuery] string? keys,
@@ -50,6 +53,7 @@ public sealed class SiteContentController : ApiBaseController
 
     /// <summary>Create or update a content block. Admin only.</summary>
     [HttpPut]
+    [EnableRateLimiting("admin-write")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(ApiResponse<SiteContentDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<SiteContentDto>), 422)]
@@ -65,6 +69,7 @@ public sealed class SiteContentController : ApiBaseController
 
     /// <summary>Delete a content block. Admin only.</summary>
     [HttpDelete("{key}")]
+    [EnableRateLimiting("admin-write")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     [ProducesResponseType(typeof(ApiResponse<object?>), 404)]

@@ -1,6 +1,7 @@
 using Application.DTOs;
 using Domain.Entities;
 using Domain.Enums;
+using Domain.Rules;
 using FluentValidation;
 
 namespace Application.Validators;
@@ -13,6 +14,11 @@ public sealed class CreatePurchaseValidator : AbstractValidator<CreatePurchaseRe
         RuleFor(x => x.FullName).NotEmpty().MaximumLength(160);
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(200);
         RuleFor(x => x.Phone).NotEmpty().MaximumLength(32);
+        RuleFor(x => x.WhatsAppNumber)
+            .MaximumLength(32)
+            .Matches(@"^\+?[0-9\s\-()]{8,20}$")
+            .WithMessage("Please enter a valid WhatsApp number.")
+            .When(x => !string.IsNullOrWhiteSpace(x.WhatsAppNumber));
         RuleFor(x => x.Country).MaximumLength(80).When(x => x.Country is not null);
         RuleFor(x => x.City).MaximumLength(120).When(x => x.City is not null);
         RuleFor(x => x.NationalId).MaximumLength(64).When(x => x.NationalId is not null);
@@ -35,6 +41,11 @@ public sealed class CreateBookingValidator : AbstractValidator<CreateBookingRequ
         RuleFor(x => x.FullName).NotEmpty().MaximumLength(160);
         RuleFor(x => x.Email).NotEmpty().EmailAddress().MaximumLength(200);
         RuleFor(x => x.Phone).NotEmpty().MaximumLength(32);
+        RuleFor(x => x.WhatsAppNumber)
+            .MaximumLength(32)
+            .Matches(@"^\+?[0-9\s\-()]{8,20}$")
+            .WithMessage("Please enter a valid WhatsApp number.")
+            .When(x => !string.IsNullOrWhiteSpace(x.WhatsAppNumber));
         RuleFor(x => x.StartDate).NotEmpty().WithMessage("Start date is required.");
         RuleFor(x => x.EndDate).NotEmpty().WithMessage("End date is required.");
         RuleFor(x => x)
@@ -50,7 +61,9 @@ public sealed class UpdateRequestStatusValidator : AbstractValidator<UpdateReque
     public UpdateRequestStatusValidator()
     {
         RuleFor(x => x.Status)
-            .Must(s => Enum.TryParse<RequestStatus>(s.Replace(" ", ""), true, out _))
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Status is required.")
+            .Must(s => RequestRules.TryParseStandardRequestStatus(s, out _))
             .WithMessage("Status value is invalid.");
         RuleFor(x => x.AdminNotes).MaximumLength(5000).When(x => x.AdminNotes is not null);
     }
@@ -74,16 +87,10 @@ public sealed class SellerSubmissionValidator : AbstractValidator<SellerSubmissi
         RuleFor(x => x.AmenityIds.Count).LessThanOrEqualTo(40);
         RuleFor(x => x.Features.Count).LessThanOrEqualTo(40);
         RuleFor(x => x.Images.Count).LessThanOrEqualTo(30);
-        RuleFor(x => x.Videos.Count).LessThanOrEqualTo(10);
         RuleForEach(x => x.Images).ChildRules(img =>
         {
             img.RuleFor(i => i.Url).NotEmpty().MaximumLength(1000).Must(BeHttpUrl).WithMessage("Image URL must be http(s).");
             img.RuleFor(i => i.AltText).MaximumLength(250).When(i => i.AltText is not null);
-        });
-        RuleForEach(x => x.Videos).ChildRules(v =>
-        {
-            v.RuleFor(i => i.Url).NotEmpty().MaximumLength(1000).Must(BeHttpUrl).WithMessage("Video URL must be http(s).");
-            v.RuleFor(i => i.Type).MaximumLength(64).When(i => i.Type is not null);
         });
     }
 
@@ -145,11 +152,21 @@ public sealed class CreatePropertyRequirementValidator : AbstractValidator<Creat
         RuleFor(x => x.CustomerName).NotEmpty().MaximumLength(160);
         RuleFor(x => x.CustomerEmail).NotEmpty().EmailAddress().MaximumLength(200);
         RuleFor(x => x.CustomerPhone).NotEmpty().MaximumLength(32);
+        RuleFor(x => x.WhatsAppNumber)
+            .MaximumLength(32)
+            .Matches(@"^\+?[0-9\s\-()]{8,20}$")
+            .WithMessage("Please enter a valid WhatsApp number.")
+            .When(x => !string.IsNullOrWhiteSpace(x.WhatsAppNumber));
         RuleFor(x => x.Purpose)
             .Must(p => Enum.TryParse<PropertyPurpose>(p, true, out _))
             .WithMessage("Purpose must be Sale, Rent or Investment.");
         RuleFor(x => x.VillageId).GreaterThan(0).When(x => x.VillageId.HasValue);
         RuleFor(x => x.ZoneId).GreaterThan(0).When(x => x.ZoneId.HasValue);
+        RuleFor(x => x.ManualVillageName).MaximumLength(160).When(x => !string.IsNullOrWhiteSpace(x.ManualVillageName));
+        RuleFor(x => x.ManualZoneName).MaximumLength(160).When(x => !string.IsNullOrWhiteSpace(x.ManualZoneName));
+        RuleFor(x => x)
+            .Must(r => !r.ZoneId.HasValue || (r.VillageId.HasValue && r.VillageId.Value > 0))
+            .WithMessage("A database zone can only be selected alongside an existing village.");
         RuleFor(x => x.PropertyTypeId).GreaterThan(0).When(x => x.PropertyTypeId.HasValue);
         RuleFor(x => x.MinPrice).GreaterThanOrEqualTo(0).When(x => x.MinPrice.HasValue);
         RuleFor(x => x.MaxPrice).GreaterThanOrEqualTo(0).When(x => x.MaxPrice.HasValue);
@@ -160,7 +177,7 @@ public sealed class CreatePropertyRequirementValidator : AbstractValidator<Creat
             .Must(r => !r.StartDate.HasValue || !r.EndDate.HasValue || r.EndDate.Value > r.StartDate.Value)
             .WithMessage("End date must be after start date.");
         RuleFor(x => x.DesiredAmenities).MaximumLength(1000).When(x => x.DesiredAmenities is not null);
-        RuleFor(x => x.Notes).MaximumLength(3000).When(x => x.Notes is not null);
+          RuleFor(x => x.Notes).MaximumLength(3000).When(x => x.Notes is not null);
     }
 }
 
@@ -169,9 +186,15 @@ public sealed class UpdateRequirementStatusValidator : AbstractValidator<UpdateR
     public UpdateRequirementStatusValidator()
     {
         RuleFor(x => x.Status)
-            .Must(s => Enum.TryParse<RequestStatus>(s.Replace(" ", ""), true, out _))
-            .WithMessage("Status value is invalid.");
-        RuleFor(x => x.AssignedStaffId).GreaterThan(0).When(x => x.AssignedStaffId.HasValue);
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Status is required.")
+            .Must(s => RequestRules.TryParseLeadStatus(s, out _))
+            .WithMessage(RequestRules.LeadStatusValidationMessage);
+        RuleFor(x => x.AssignedStaffId)
+            .GreaterThan(0)
+            .WithMessage("Assigned staff ID must be greater than 0.")
+            .When(x => x.AssignedStaffId.HasValue);
+          RuleFor(x => x.Notes).MaximumLength(3000).When(x => x.Notes is not null);
     }
 }
 
@@ -182,6 +205,7 @@ public sealed class CreateInquiryValidator : AbstractValidator<CreateInquiryRequ
         RuleFor(x => x.Name).MaximumLength(160);
         RuleFor(x => x.Email).EmailAddress().MaximumLength(200).When(x => !string.IsNullOrWhiteSpace(x.Email));
         RuleFor(x => x.Phone).MaximumLength(32).When(x => !string.IsNullOrWhiteSpace(x.Phone));
+        RuleFor(x => x.WhatsAppNumber).MaximumLength(32).When(x => !string.IsNullOrWhiteSpace(x.WhatsAppNumber));
         RuleFor(x => x.Message).NotEmpty().MaximumLength(5000);
     }
 }

@@ -39,8 +39,13 @@ public sealed class HangfireReminderJobService : IReminderJobService
         if (booking is null || booking.Status != RequestStatus.Approved || !booking.StartDate.HasValue)
             return;
 
+        var confirmedPeriod = await _db.RentalPeriods.AsNoTracking()
+            .FirstOrDefaultAsync(period => period.BookingRequestId == bookingId, ct);
+        var effectiveStart = confirmedPeriod?.StartDate ?? booking.StartDate.Value;
+        var effectiveEnd = confirmedPeriod?.EndDate ?? booking.EndDate;
+
         var now = DateTime.UtcNow;
-        var startUtc = NormalizeUtc(booking.StartDate.Value);
+        var startUtc = NormalizeUtc(effectiveStart);
         var hoursBeforeStart = Math.Max(1, _options.BookingReminderHoursBeforeStart);
         var startReminderUtc = startUtc.AddHours(-hoursBeforeStart);
 
@@ -54,9 +59,9 @@ public sealed class HangfireReminderJobService : IReminderJobService
             await TrackScheduledJobAsync("BookingRequest", bookingId, "booking.reminder.start", jobId, startReminderUtc, ct);
         }
 
-        if (booking.EndDate.HasValue && _options.BookingReminderHoursBeforeEnd > 0)
+        if (effectiveEnd.HasValue && _options.BookingReminderHoursBeforeEnd > 0)
         {
-            var endUtc = NormalizeUtc(booking.EndDate.Value);
+            var endUtc = NormalizeUtc(effectiveEnd.Value);
             var endReminderUtc = endUtc.AddHours(-_options.BookingReminderHoursBeforeEnd);
             if (endReminderUtc > now)
             {
@@ -206,7 +211,14 @@ public sealed class ReminderBackgroundJobWorker
             return;
         }
 
-        if (kind == "end" && !booking.EndDate.HasValue)
+        var confirmedPeriod = await _db.RentalPeriods.AsNoTracking()
+            .Include(period => period.Property)
+            .FirstOrDefaultAsync(period => period.BookingRequestId == bookingId, ct);
+        if (confirmedPeriod?.Property is not null)
+            booking.Property = confirmedPeriod.Property;
+        var effectiveStart = confirmedPeriod?.StartDate ?? booking.StartDate.Value;
+        var effectiveEnd = confirmedPeriod?.EndDate ?? booking.EndDate;
+        if (kind == "end" && !effectiveEnd.HasValue)
         {
             await MarkExecutedAsync("BookingRequest", bookingId, jobType, ct);
             return;
@@ -225,7 +237,8 @@ public sealed class ReminderBackgroundJobWorker
         }
 
         var tz = HangfireBackgroundJobService.ResolveTimeZone(_options.TimeZoneId);
-        var targetDate = kind == "end" ? booking.EndDate!.Value : booking.StartDate.Value;
+        var targetDate = kind == "end" ? effectiveEnd!.Value : effectiveStart;
+        var effectivePropertyTitle = confirmedPeriod?.Property?.Title ?? booking.Property?.Title ?? "the property";
         var localDate = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(targetDate, DateTimeKind.Utc), tz);
 
         var subject = kind == "end"

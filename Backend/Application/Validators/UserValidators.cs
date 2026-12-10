@@ -11,6 +11,9 @@ public sealed class UpdateProfileValidator : AbstractValidator<UpdateProfileRequ
         RuleFor(x => x.PhoneNumber).MaximumLength(32)
             .Matches(@"^\+?[0-9\s\-()]*$").When(x => !string.IsNullOrWhiteSpace(x.PhoneNumber))
             .WithMessage("Phone number format is invalid.");
+        RuleFor(x => x.WhatsAppNumber).MaximumLength(32)
+            .Matches(@"^\+?[0-9\s\-()]{8,20}$").When(x => !string.IsNullOrWhiteSpace(x.WhatsAppNumber))
+            .WithMessage("WhatsApp number format is invalid.");
     }
 }
 

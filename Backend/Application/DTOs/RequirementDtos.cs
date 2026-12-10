@@ -14,7 +14,10 @@ public sealed record CreatePropertyRequirementRequest(
     DateTime? StartDate,
     DateTime? EndDate,
     string? DesiredAmenities,
-    string? Notes);
+    string? Notes,
+    string? WhatsAppNumber = null,
+    string? ManualVillageName = null,
+    string? ManualZoneName = null);
 
 public sealed record PropertyRequirementDto(
     int Id,
@@ -39,11 +42,16 @@ public sealed record PropertyRequirementDto(
     string Status,
     int? AssignedStaffId,
     string? AssignedStaffName,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? WhatsAppNumber = null,
+    string? ManualVillageName = null,
+    string? ManualZoneName = null);
 
 public sealed record UpdateRequirementStatusRequest(
     string Status,
-    int? AssignedStaffId);
+    int? AssignedStaffId,
+    bool ClearAssignedStaff = false,
+    string? Notes = null);
 
 public sealed record RentalPeriodDto(
     int Id,

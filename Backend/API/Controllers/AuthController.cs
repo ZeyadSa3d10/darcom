@@ -16,7 +16,6 @@ namespace API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-[EnableRateLimiting("auth")]
 public sealed class AuthController : ApiBaseController
 {
     private const string RefreshCookieName = "darcom_refresh_token";
@@ -47,6 +46,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Public auth configuration (exposes public Google ClientId and callback path only, never secrets).</summary>
     [HttpGet("config")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<object>), 200)]
     public ActionResult<ApiResponse<object>> Config()
         => Ok(ApiResponse<object>.Ok(new
@@ -57,9 +57,23 @@ public sealed class AuthController : ApiBaseController
             googleCallbackUrl = ResolveGoogleRedirectUri()
         }));
 
+    /// <summary>
+    /// Lightweight unauthenticated check indicating whether a refresh cookie exists
+    /// so browser boot does not log a spurious 401 when no session has been started.
+    /// </summary>
+    [HttpGet("session")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<object>), 200)]
+    public ActionResult<ApiResponse<object>> SessionState()
+    {
+        var hasSession = Request.Cookies.TryGetValue(RefreshCookieName, out var token)
+            && !string.IsNullOrWhiteSpace(token);
+        return Ok(ApiResponse<object>.Ok(new { hasSession }));
+    }
+
     /// <summary>Send a 6-digit login/sign-up OTP to the provided email address.</summary>
     [HttpPost("email-otp/send")]
-    [EnableRateLimiting("otp")]
+    [EnableRateLimiting("otp-send")]
     [ProducesResponseType(typeof(ApiResponse<SendEmailOtpResponse>), 200)]
     [ProducesResponseType(422)]
     [ProducesResponseType(429)]
@@ -75,6 +89,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Verify email OTP, create Buyer account if new, and issue JWT + HttpOnly refresh cookie.</summary>
     [HttpPost("email-otp/verify")]
+    [EnableRateLimiting("otp-verify")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 200)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 201)]
     [ProducesResponseType(422)]
@@ -94,6 +109,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Verify Google ID Token, safely link or create user, and issue Darcom JWT + HttpOnly refresh cookie.</summary>
     [HttpPost("google")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(422)]
@@ -112,6 +128,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Initiates Google OAuth 2.0 Authorization Code + PKCE redirect flow.</summary>
     [HttpGet("google/login")]
+    [EnableRateLimiting("auth")]
     public IActionResult GoogleRedirectLogin([FromQuery] string? returnUrl = "/")
     {
         var frontendBase = ResolveFrontendBaseUrl();
@@ -145,6 +162,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Google OAuth 2.0 Callback URL: validates state + PKCE, exchanges code for verified ID token, sets HttpOnly refresh cookie.</summary>
     [HttpGet("google/callback")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> GoogleRedirectCallback(
         [FromQuery] string? code,
         [FromQuery] string? state,
@@ -191,6 +209,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Self-registration. The role is always Buyer — roles are never taken from the client.</summary>
     [HttpPost("register")]
+    [EnableRateLimiting("registration")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 201)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 409)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 422)]
@@ -207,54 +226,9 @@ public sealed class AuthController : ApiBaseController
         return HandleTokenBundleResult(result);
     }
 
-    /// <summary>Send OTP code to the provided phone number for broker registration.</summary>
-    [HttpPost("otp/send")]
-    [EnableRateLimiting("otp")]
-    [ProducesResponseType(typeof(ApiResponse<object>), 200)]
-    public async Task<ActionResult<ApiResponse<object>>> SendOtp(
-        [FromBody] SendOtpRequest request,
-        [FromServices] IOtpService otp,
-        CancellationToken ct)
-    {
-        if (string.IsNullOrWhiteSpace(request.PhoneNumber))
-            return BadRequest(ApiResponse<object>.Fail("رقم الهاتف مطلوب."));
-
-        var code = await otp.SendOtpAsync(request.PhoneNumber, ct);
-        return Ok(ApiResponse<object>.Ok(
-            new { Sent = true, DebugCode = _env.IsDevelopment() ? code : null },
-            "تم إرسال رمز التحقق بنجاح."));
-    }
-
-    /// <summary>Verify the OTP code sent to the phone number.</summary>
-    [HttpPost("otp/verify")]
-    [ProducesResponseType(typeof(ApiResponse<object>), 200)]
-    public async Task<ActionResult<ApiResponse<object>>> VerifyOtp(
-        [FromBody] VerifyOtpRequest request,
-        [FromServices] IOtpService otp,
-        CancellationToken ct)
-    {
-        var isValid = await otp.VerifyOtpAsync(request.PhoneNumber, request.Code, ct);
-        if (!isValid)
-            return UnprocessableEntity(ApiResponse<object>.Fail("رمز التحقق غير صحيح أو انتهت صلاحيته."));
-
-        return Ok(ApiResponse<object>.Ok(new { Verified = true }, "تم التحقق من رقم الهاتف بنجاح."));
-    }
-
-    /// <summary>Broker self-registration with verified Phone OTP and National ID card images.</summary>
-    [HttpPost("register-broker")]
-    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 201)]
-    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 409)]
-    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 422)]
-    public async Task<ActionResult<ApiResponse<AuthResponse>>> RegisterBroker(
-        [FromBody] RegisterBrokerDto request,
-        CancellationToken ct)
-    {
-        var result = await _auth.RegisterBrokerAsync(request, ClientIp(), ct);
-        return HandleTokenBundleResult(result);
-    }
-
-    /// <summary>Password login (used by Admin and password-enabled Broker accounts).</summary>
+    /// <summary>Password login.</summary>
     [HttpPost("login")]
+    [EnableRateLimiting("login")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 200)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 401)]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 422)]
@@ -271,8 +245,29 @@ public sealed class AuthController : ApiBaseController
         return HandleTokenBundleResult(result);
     }
 
+    /// <summary>Dedicated Admin-only password authentication with uniform 401 and Identity lockout.</summary>
+    [HttpPost("admin/login")]
+    [EnableRateLimiting("admin-login")]
+    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 200)]
+    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 401)]
+    [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 422)]
+    [ProducesResponseType(429)]
+    public async Task<ActionResult<ApiResponse<AuthResponse>>> AdminLogin(
+        [FromBody] LoginRequest request,
+        [FromServices] LoginValidator validator,
+        CancellationToken ct)
+    {
+        var validation = await validator.ValidateAsync(request, ct);
+        if (!validation.IsValid)
+            return ValidationProblemResponse<AuthResponse>(validation);
+
+        var result = await _auth.AdminLoginAsync(request, ClientIp(), ct);
+        return HandleTokenBundleResult(result);
+    }
+
     /// <summary>Rotates the refresh token from HttpOnly cookie (or body fallback) and issues a new Access Token.</summary>
     [HttpPost("refresh")]
+    [EnableRateLimiting("refresh")]
     [ProducesResponseType(typeof(ApiResponse<AuthResponse>), 200)]
     [ProducesResponseType(401)]
     public async Task<ActionResult<ApiResponse<AuthResponse>>> Refresh(
@@ -302,6 +297,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Revokes the current refresh token and clears the HttpOnly cookie.</summary>
     [HttpPost("logout")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     public async Task<ActionResult<ApiResponse<object?>>> Logout(CancellationToken ct)
     {
@@ -318,6 +314,7 @@ public sealed class AuthController : ApiBaseController
     /// <summary>Revokes all active sessions for the current user across all devices.</summary>
     [Authorize]
     [HttpPost("revoke-all")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     [ProducesResponseType(401)]
     public async Task<ActionResult<ApiResponse<object?>>> RevokeAll(CancellationToken ct)
@@ -332,6 +329,7 @@ public sealed class AuthController : ApiBaseController
 
     /// <summary>Issues a password reset token via Identity. Always returns the same message.</summary>
     [HttpPost("forgot-password")]
+    [EnableRateLimiting("password-reset")]
     [ProducesResponseType(typeof(ApiResponse<string?>), 200)]
     [ProducesResponseType(typeof(ApiResponse<string?>), 422)]
     public Task<ActionResult<ApiResponse<string?>>> ForgotPassword(
@@ -342,6 +340,7 @@ public sealed class AuthController : ApiBaseController
             () => _auth.ForgotPasswordAsync(request, _env.IsDevelopment(), ct), ct);
 
     [HttpPost("reset-password")]
+    [EnableRateLimiting("password-reset")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     [ProducesResponseType(typeof(ApiResponse<object?>), 400)]
     [ProducesResponseType(typeof(ApiResponse<object?>), 422)]

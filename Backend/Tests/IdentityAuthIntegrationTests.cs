@@ -63,6 +63,60 @@ public sealed class IdentityAuthIntegrationTests
             => Task.CompletedTask;
     }
 
+    [Fact]
+    public void AccessToken_UsesStableIdentityRoleIdsAndStandardLifetimeClaims()
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new JwtOptions
+        {
+            Issuer = "DarcomTest",
+            Audience = "DarcomTest",
+            Key = TestJwtKey,
+            AccessTokenMinutes = 15
+        });
+        var service = new TokenService(options);
+        var (token, _) = service.CreateAccessToken(
+            new User { Id = 81, FullName = "Token Test", Email = "private@example.test" },
+            new[] { "Buyer", "Agent" }, new[] { 4, 2 });
+        var handler = new JwtSecurityTokenHandler();
+        var jwt = handler.ReadJwtToken(token);
+
+        Assert.Equal("81", jwt.Claims.First(c => c.Type == JwtRegisteredClaimNames.Sub).Value);
+        Assert.Contains(jwt.Claims, claim => claim.Type == JwtRegisteredClaimNames.Jti);
+        Assert.Contains(jwt.Claims, claim => claim.Type == JwtRegisteredClaimNames.Iat);
+        Assert.Contains(jwt.Claims, claim => claim.Type == JwtRegisteredClaimNames.Exp);
+        Assert.Equal(new[] { "2", "4" }, jwt.Claims.Where(c => c.Type == "RoleId").Select(c => c.Value).Order().ToArray());
+        Assert.Equal(new[] { "Agent", "Buyer" }, jwt.Claims.Where(c => c.Type == ClaimTypes.Role).Select(c => c.Value).Order().ToArray());
+        Assert.DoesNotContain(jwt.Claims, claim => claim.Type == JwtRegisteredClaimNames.Email);
+        Assert.DoesNotContain(jwt.Claims, claim => claim.Type == JwtRegisteredClaimNames.Name);
+
+        var validation = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = "DarcomTest",
+            ValidateAudience = true,
+            ValidAudience = "DarcomTest",
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtKey)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero
+        };
+        handler.ValidateToken(token, validation, out _);
+        var signatureStart = token.LastIndexOf('.') + 1;
+        var tamperedToken = token[..signatureStart] + (token[signatureStart] == 'A' ? 'B' : 'A') + token[(signatureStart + 1)..];
+        Assert.ThrowsAny<SecurityTokenException>(() => handler.ValidateToken(tamperedToken, validation, out _));
+
+        var expiredAt = DateTime.UtcNow.AddMinutes(-5);
+        var expiredSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(TestJwtKey));
+        var expiredCredentials = new SigningCredentials(expiredSigningKey, SecurityAlgorithms.HmacSha256);
+        var expiredJwt = new JwtSecurityToken(
+            issuer: "DarcomTest", audience: "DarcomTest",
+            claims: [new Claim(JwtRegisteredClaimNames.Sub, "82")],
+            notBefore: expiredAt.AddMinutes(-1), expires: expiredAt,
+            signingCredentials: expiredCredentials);
+        var expiredToken = handler.WriteToken(expiredJwt);
+        Assert.Throws<SecurityTokenExpiredException>(() => handler.ValidateToken(expiredToken, validation, out _));
+    }
+
     private static (ServiceProvider Provider, CapturingEmailSender EmailSender, StubGoogleValidator GoogleValidator) BuildTestContainer(
         int otpExpiryMinutes = 5,
         int cooldownSeconds = 60,
@@ -177,6 +231,8 @@ public sealed class IdentityAuthIntegrationTests
         Assert.Contains("DarcomTest", jwt.Audiences);
         Assert.Equal(okVerify.Data.User.Id.ToString(), jwt.Claims.First(c => c.Type == ClaimTypes.NameIdentifier).Value);
         Assert.Equal("Buyer", jwt.Claims.First(c => c.Type == ClaimTypes.Role).Value);
+        Assert.Equal("4", jwt.Claims.First(c => c.Type == "RoleId").Value);
+        Assert.Contains(jwt.Claims, c => c.Type == JwtRegisteredClaimNames.Iat);
 
         // 5. Reusing the exact same OTP fails (single-use)
         var reuseVerify = await auth.VerifyEmailOtpAndSignInAsync(new VerifyEmailOtpRequest("buyer.test@gmail.com", otpCode!), "127.0.0.1");

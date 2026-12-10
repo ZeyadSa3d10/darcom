@@ -8,11 +8,13 @@ import { useSettings } from '../../../context/SettingsContext.jsx';
 import { adminService } from '../../../services/adminService.js';
 import ConfirmDialog from './ConfirmDialog.jsx';
 
-const ROLES = ['Admin', 'Agent', 'Seller', 'Buyer'];
+const DEFAULT_ROLES = ['Admin', 'Agent', 'Broker', 'Buyer', 'Seller'];
 
 export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
   const { t, isRtl } = useSettings();
   const toast = useToast();
+  const [roles, setRoles] = useState(DEFAULT_ROLES);
+  const [roleFilter, setRoleFilter] = useState('');
   const [q, setQ] = useState('');
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
@@ -26,18 +28,35 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
     const map = {
       Admin: isRtl ? 'مدير النظام (Admin)' : 'Admin',
       Agent: isRtl ? 'مستشار عقاري (Agent)' : 'Agent',
+      Broker: isRtl ? 'وسيط عقاري (Broker)' : 'Broker',
       Seller: isRtl ? 'مالك عقار (Seller)' : 'Seller',
       Buyer: isRtl ? 'عميل (Buyer)' : 'Buyer',
     };
     return map[role] || role;
   };
 
-  const load = useCallback(async (p = 1, query = '') => {
+  useEffect(() => {
+    let active = true;
+    adminService
+      .roles()
+      .then((res) => {
+        if (active && Array.isArray(res?.data) && res.data.length > 0) {
+          setRoles(res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const load = useCallback(async (p = 1, query = '', roleVal = '') => {
     setState('loading');
     try {
-      const res = await adminService.users(
-        query ? { search: query, page: p, pageSize: 15 } : { page: p, pageSize: 15 }
-      );
+      const params = { page: p, pageSize: 15 };
+      if (query.trim()) params.search = query.trim();
+      if (roleVal) params.role = roleVal;
+      const res = await adminService.users(params);
       setItems(res.data?.data ?? []);
       setTotal(res.data?.totalCount ?? 0);
       setTotalPages(res.data?.totalPages ?? 1);
@@ -49,17 +68,17 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
   }, []);
 
   useEffect(() => {
-    load(1, '');
+    load(1, '', '');
   }, [load]);
 
   useEffect(() => {
-    if (refreshTrigger > 0) load(page, q);
+    if (refreshTrigger > 0) load(page, q, roleFilter);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger]);
 
   const search = (e) => {
     e.preventDefault();
-    load(1, q);
+    load(1, q, roleFilter);
   };
 
   const doConfirm = async () => {
@@ -73,7 +92,7 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
           : `${confirm.user.fullName} is now ${confirm.role}.`
       );
       setConfirm(null);
-      load(page, q);
+      load(page, q, roleFilter);
       onChanged?.();
     } catch (e) {
       toast.error(e.message || (isRtl ? 'فشل تغيير الصلاحية.' : 'Role change failed.'));
@@ -95,24 +114,71 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
             aria-label="Search users"
           />
         </div>
+        <select
+          value={roleFilter}
+          onChange={(e) => {
+            const nextRole = e.target.value;
+            setRoleFilter(nextRole);
+            load(1, q, nextRole);
+          }}
+          aria-label="Filter users by role"
+        >
+          <option value="">{isRtl ? 'كافة الأدوار (All Roles)' : 'All Roles'}</option>
+          {roles.map((r) => (
+            <option key={r} value={r}>
+              {getRoleLabel(r)}
+            </option>
+          ))}
+        </select>
         <button type="submit" className="btn btn-brand btn-sm">
           <i className="bi bi-search me-1"></i>
           <span>{t('admin.table.searchBtn', isRtl ? 'بحث' : 'Search')}</span>
         </button>
+        {q && (
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            onClick={() => {
+              setQ('');
+              load(1, '', roleFilter);
+            }}
+          >
+            <i className="bi bi-eraser me-1" />
+            <span>{isRtl ? 'مسح البحث' : 'Clear Search'}</span>
+          </button>
+        )}
       </form>
+
+      {roleFilter && (
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span className="badge bg-primary-subtle text-primary-emphasis border d-inline-flex align-items-center gap-2 py-1 px-2">
+            <span>{isRtl ? `الدور: ${getRoleLabel(roleFilter)}` : `Role: ${getRoleLabel(roleFilter)}`}</span>
+            <button
+              type="button"
+              className="btn-close"
+              style={{ fontSize: '0.6rem' }}
+              aria-label="Clear role filter"
+              onClick={() => {
+                setRoleFilter('');
+                load(1, q, '');
+              }}
+            />
+          </span>
+        </div>
+      )}
 
       {state === 'loading' && <LoadingSkeleton count={4} />}
       {state === 'error' && (
         <ErrorState
           error={isRtl ? 'تعذر تحميل قائمة المستخدمين.' : 'Could not load users.'}
-          onRetry={() => load(page, q)}
+          onRetry={() => load(page, q, roleFilter)}
         />
       )}
       {state === 'done' && total === 0 && (
         <EmptyState
           icon="bi-people"
           title={isRtl ? 'لم يتم العثور على مستخدمين' : 'No users found.'}
-          message={isRtl ? 'يرجى تغيير كلمة البحث والمحاولة مرة أخرى.' : 'Adjust the search.'}
+          message={isRtl ? 'يرجى تغيير كلمة البحث أو فلتر الدور والمحاولة مرة أخرى.' : 'Adjust search or role filter.'}
         />
       )}
       {state === 'done' && total > 0 && (
@@ -136,8 +202,17 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
                   <tr key={u.id}>
                     <td>
                       <strong>{u.fullName}</strong>
+                      {Array.isArray(u.roles) && u.roles.length > 1 && (
+                        <div className="d-flex flex-wrap gap-1 mt-1">
+                          {u.roles.map((r) => (
+                            <span key={r} className="badge bg-light text-dark border" style={{ fontSize: '0.7rem' }}>
+                              {r}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </td>
-                    <td className="text-meta">{u.email}</td>
+                    <td className="text-meta" dir="ltr">{u.email}</td>
                     <td>
                       <select
                         className="form-select form-select-sm"
@@ -145,7 +220,7 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
                         onChange={(e) => setConfirm({ user: u, role: e.target.value })}
                         aria-label={`Role for ${u.fullName}`}
                       >
-                        {ROLES.map((r) => (
+                        {[...new Set([...roles, u.role])].map((r) => (
                           <option key={r} value={r}>
                             {getRoleLabel(r)}
                           </option>
@@ -161,7 +236,7 @@ export default function UsersManager({ onChanged, refreshTrigger = 0 }) {
               </tbody>
             </table>
           </div>
-          <Pagination page={page} totalPages={totalPages} onChange={(n) => load(n, q)} />
+          <Pagination page={page} totalPages={totalPages} onChange={(n) => load(n, q, roleFilter)} />
         </>
       )}
 

@@ -1,6 +1,7 @@
 using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -17,6 +18,7 @@ public sealed class LookupsController : ControllerBase
     }
 
     [HttpGet("villages")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> Villages(CancellationToken ct)
         => Ok(new
         {
@@ -40,6 +42,7 @@ public sealed class LookupsController : ControllerBase
         });
 
     [HttpGet("villages/{villageId:int}/zones")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> VillageZones(int villageId, CancellationToken ct)
     {
         var villageExists = await _db.Villages.AnyAsync(v => v.Id == villageId, ct);
@@ -56,6 +59,7 @@ public sealed class LookupsController : ControllerBase
     }
 
     [HttpGet("property-types")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> PropertyTypes(CancellationToken ct)
         => Ok(new
         {
@@ -69,6 +73,7 @@ public sealed class LookupsController : ControllerBase
 
     /// <summary>Restricted exclusively to North Coast destinations per business requirements.</summary>
     [HttpGet("cities")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> Cities(CancellationToken ct)
         => Ok(new
         {
@@ -96,6 +101,7 @@ public sealed class LookupsController : ControllerBase
         });
 
     [HttpGet("locations")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> Locations([FromQuery] int? cityId, CancellationToken ct)
     {
         var query = _db.Locations.AsNoTracking().AsQueryable();
@@ -117,6 +123,7 @@ public sealed class LookupsController : ControllerBase
     }
 
     [HttpGet("amenities")]
+    [EnableRateLimiting("api-read")]
     public async Task<IActionResult> Amenities(CancellationToken ct)
         => Ok(new
         {
@@ -127,4 +134,5 @@ public sealed class LookupsController : ControllerBase
                 .Select(a => new { a.Id, a.Name, a.Icon })
                 .ToListAsync(ct)
         });
+
 }

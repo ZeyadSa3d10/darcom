@@ -62,8 +62,9 @@ export function PurposeProvider({ children }) {
 
     // If currently on properties page, sync query params and reset budget
     if (location.pathname === '/properties') {
+      const canonical = finalPurpose === 'rent' ? 'Rent' : 'Sale';
       const currentParams = new URLSearchParams(location.search);
-      currentParams.set('purpose', finalPurpose);
+      currentParams.set('purpose', canonical);
       currentParams.delete('minPrice');
       currentParams.delete('maxPrice');
       currentParams.delete('startDate');
@@ -80,18 +81,35 @@ export function PurposeProvider({ children }) {
 
   const isRental = purpose === 'rent';
   const isSale = purpose === 'sale';
+  const canonicalPurpose = isRental ? 'Rent' : 'Sale';
+
+  const withPurposeUrl = useCallback(
+    (path = '/properties', extra = {}) => {
+      const sp = new URLSearchParams();
+      sp.set('purpose', canonicalPurpose);
+      Object.entries(extra || {}).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') {
+          sp.set(k, String(v));
+        }
+      });
+      return `${path}?${sp.toString()}`;
+    },
+    [canonicalPurpose]
+  );
 
   const value = useMemo(() => ({
     purpose,
+    canonicalPurpose,
     isRental,
     isSale,
     setPurpose,
     switchPurpose,
+    withPurposeUrl,
     purposeLabelAr: isRental ? 'إيجار' : 'شراء',
     purposeLabelEn: isRental ? 'Rent' : 'Buy',
     otherPurposeLabelAr: isRental ? 'التبديل إلى الشراء' : 'التبديل إلى الإيجار',
     otherPurposeLabelEn: isRental ? 'Switch to Buy' : 'Switch to Rent',
-  }), [purpose, isRental, isSale, setPurpose, switchPurpose]);
+  }), [purpose, canonicalPurpose, isRental, isSale, setPurpose, switchPurpose, withPurposeUrl]);
 
   return (
     <PurposeContext.Provider value={value}>

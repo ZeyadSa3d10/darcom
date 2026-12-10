@@ -6,6 +6,7 @@ using Application.Stores;
 using Application.Validators;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -16,6 +17,7 @@ namespace API.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = "Admin")]
+[EnableRateLimiting("admin-write")]
 public sealed class AdminController : ApiBaseController
 {
     private readonly IRequestService _requests;
@@ -42,6 +44,7 @@ public sealed class AdminController : ApiBaseController
     /// <response code="401">Missing or invalid token.</response>
     /// <response code="403">Authenticated but not an Admin.</response>
     [HttpGet("ping")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(403)]
@@ -50,19 +53,30 @@ public sealed class AdminController : ApiBaseController
 
     /// <summary>Operational metrics for the dashboard overview.</summary>
     [HttpGet("dashboard")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<DashboardDto>), 200)]
     public Task<ActionResult<ApiResponse<DashboardDto>>> Dashboard(CancellationToken ct)
         => SendAsync(new Application.Features.Admin.Queries.GetAdminDashboardQuery(), ct);
 
     /// <summary>All properties in any status (admin search). Reuses the catalog search.</summary>
     [HttpGet("properties")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PropertyListDto>>>> Properties(
         [FromQuery] PropertyQuery query,
         CancellationToken ct)
         => SendAsync(new Application.Features.Properties.Queries.GetPropertiesQuery(query, true), ct);
 
+    /// <summary>Admin-only property details including private owner contact and unpublished statuses.</summary>
+    [HttpGet("properties/{id:int}")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<PropertyDetailsDto>), 200)]
+    [ProducesResponseType(404)]
+    public Task<ActionResult<ApiResponse<PropertyDetailsDto>>> PropertyById(int id, CancellationToken ct)
+        => SendAsync(new Application.Features.Properties.Queries.GetPropertyByIdQuery(id, true), ct);
+
     [HttpGet("purchase-requests")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PurchaseRequestDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PurchaseRequestDto>>>> PurchaseRequests(
         [FromQuery] string? status,
@@ -70,6 +84,13 @@ public sealed class AdminController : ApiBaseController
         [FromQuery] int pageSize = 12,
         CancellationToken ct = default)
         => SendAsync(new Application.Features.Bookings.Queries.GetAllPurchasesQuery(status, page, pageSize), ct);
+
+    [HttpGet("purchase-requests/{id:int}")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<PurchaseRequestDto>), 200)]
+    [ProducesResponseType(404)]
+    public Task<ActionResult<ApiResponse<PurchaseRequestDto>>> PurchaseRequestById(int id, CancellationToken ct)
+        => SendAsync(new Application.Features.Bookings.Queries.GetPurchaseRequestByIdQuery(id), ct);
 
     /// <summary>Drive the request state machine. Illegal transitions are rejected (422).</summary>
     [HttpPut("purchase-requests/{id:int}/status")]
@@ -82,6 +103,7 @@ public sealed class AdminController : ApiBaseController
         => SendAsync(new Application.Features.Bookings.Commands.UpdatePurchaseStatusCommand(CurrentUserId(), id, request, ClientIp()), ct);
 
     [HttpGet("booking-requests")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<BookingRequestDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<BookingRequestDto>>>> BookingRequests(
         [FromQuery] string? status,
@@ -89,6 +111,42 @@ public sealed class AdminController : ApiBaseController
         [FromQuery] int pageSize = 12,
         CancellationToken ct = default)
         => SendAsync(new Application.Features.Bookings.Queries.GetAllBookingsQuery(status, page, pageSize), ct);
+
+    [HttpGet("booking-requests/{id:int}")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<BookingRequestDto>), 200)]
+    [ProducesResponseType(404)]
+    public Task<ActionResult<ApiResponse<BookingRequestDto>>> BookingRequestById(int id, CancellationToken ct)
+        => SendAsync(new Application.Features.Bookings.Queries.GetBookingRequestByIdQuery(id), ct);
+
+    [HttpGet("booking-requests/{id:int}/availability")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<BookingAvailabilityDto>), 200)]
+    [ProducesResponseType(typeof(ApiResponse<BookingAvailabilityDto>), 404)]
+    [ProducesResponseType(typeof(ApiResponse<BookingAvailabilityDto>), 422)]
+    public Task<ActionResult<ApiResponse<BookingAvailabilityDto>>> CheckBookingAvailability(
+        int id, CancellationToken ct)
+        => SendAsync(new Application.Features.Bookings.Queries.CheckBookingAvailabilityQuery(id), ct);
+
+    [HttpGet("booking-requests/{id:int}/nearest-available-dates")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<List<AvailableRentalDateDto>>), 200)]
+    [ProducesResponseType(typeof(ApiResponse<List<AvailableRentalDateDto>>), 404)]
+    [ProducesResponseType(typeof(ApiResponse<List<AvailableRentalDateDto>>), 422)]
+    public Task<ActionResult<ApiResponse<List<AvailableRentalDateDto>>>> NearestAvailableRentalDates(
+        int id, CancellationToken ct)
+        => SendAsync(new Application.Features.Bookings.Queries.GetNearestAvailableRentalDatesQuery(id), ct);
+
+    [HttpGet("booking-requests/{id:int}/available-rentals")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListDto>>), 200)]
+    [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListDto>>), 404)]
+    public Task<ActionResult<ApiResponse<PagedResult<PropertyListDto>>>> AvailableRentalAlternatives(
+        int id, [FromQuery] int? villageId, [FromQuery] int? propertyTypeId,
+        [FromQuery] int? bedrooms, [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 12, CancellationToken ct = default)
+        => SendAsync(new Application.Features.Bookings.Queries.SearchAlternativeRentalPropertiesQuery(
+            id, villageId, propertyTypeId, bedrooms, page, pageSize), ct);
 
     [HttpPut("booking-requests/{id:int}/status")]
     [ProducesResponseType(typeof(ApiResponse<BookingRequestDto>), 200)]
@@ -101,6 +159,7 @@ public sealed class AdminController : ApiBaseController
 
     /// <summary>Confirmed rental periods for a property.</summary>
     [HttpGet("properties/{propertyId:int}/rental-periods")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<List<RentalPeriodDto>>), 200)]
     public Task<ActionResult<ApiResponse<List<RentalPeriodDto>>>> PropertyRentalPeriods(
         int propertyId, CancellationToken ct)
@@ -138,15 +197,24 @@ public sealed class AdminController : ApiBaseController
         CancellationToken ct)
         => SendAsync(new Application.Features.Properties.Commands.RejectPropertyCommand(CurrentUserId(), id, request.Reason, ClientIp()), ct);
 
-    /// <summary>Searchable user table. Role changes are audited.</summary>
+    /// <summary>Searchable & role-filterable user table. Role changes are audited.</summary>
     [HttpGet("users")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<AdminUserDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<AdminUserDto>>>> Users(
         [FromQuery] string? search,
+        [FromQuery] string? role,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
-        => SendAsync(new Application.Features.Admin.Queries.GetAdminUsersQuery(search, page, pageSize), ct);
+        => SendAsync(new Application.Features.Admin.Queries.GetAdminUsersQuery(search, role, page, pageSize), ct);
+
+    /// <summary>Identity roles configured in the platform for dynamic User Management filtering.</summary>
+    [HttpGet("roles")]
+    [EnableRateLimiting("api-read")]
+    [ProducesResponseType(typeof(ApiResponse<List<string>>), 200)]
+    public Task<ActionResult<ApiResponse<List<string>>>> Roles(CancellationToken ct = default)
+        => SendAsync(new Application.Features.Admin.Queries.GetAdminRolesQuery(), ct);
 
     [HttpPut("users/{id:int}/role")]
     [ProducesResponseType(typeof(ApiResponse<AdminUserDto>), 200)]
@@ -157,11 +225,13 @@ public sealed class AdminController : ApiBaseController
             CurrentUserId(), id, request with { Role = request.Role?.Trim() ?? string.Empty }, ClientIp()), ct);
 
     [HttpGet("agents")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<List<AdminAgentDto>>), 200)]
     public Task<ActionResult<ApiResponse<List<AdminAgentDto>>>> Agents(CancellationToken ct)
         => SendAsync(new Application.Features.Admin.Queries.GetAdminAgentsQuery(), ct);
 
     [HttpGet("reviews")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<AdminReviewDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<AdminReviewDto>>>> Reviews(
         [FromQuery] bool? approved,
@@ -187,6 +257,7 @@ public sealed class AdminController : ApiBaseController
         => SendAsync(new Application.Features.Inquiries.Commands.MarkInquiryReadCommand(id), ct);
 
     [HttpGet("audit-logs")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<AuditLogDto>>), 200)]
     public async Task<ActionResult<ApiResponse<PagedResult<AuditLogDto>>>> AuditLogs(
         [FromQuery] string? entity,
@@ -203,6 +274,7 @@ public sealed class AdminController : ApiBaseController
     // ==========================================
 
     [HttpGet("villages")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<List<VillageDto>>), 200)]
     public async Task<ActionResult<ApiResponse<List<VillageDto>>>> GetVillages(
         [FromQuery] bool includeInactive = true, CancellationToken ct = default)
@@ -212,6 +284,7 @@ public sealed class AdminController : ApiBaseController
     }
 
     [HttpGet("villages/{id:int}")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<VillageDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<VillageDto>), 404)]
     public async Task<ActionResult<ApiResponse<VillageDto>>> GetVillageById(int id, CancellationToken ct)
@@ -243,7 +316,8 @@ public sealed class AdminController : ApiBaseController
         => ValidateAndExecute(validator, request, () => _admin.UpdateVillageAsync(id, request, ct), ct);
 
     [HttpPost("villages/{id:int}/image")]
-    [RequestSizeLimit(20_000_000)]
+    [EnableRateLimiting("media-write")]
+    [RequestSizeLimit(16 * 1024 * 1024)]
     [ProducesResponseType(typeof(ApiResponse<VillageDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<VillageDto>), 404)]
     [ProducesResponseType(typeof(ApiResponse<VillageDto>), 422)]
@@ -286,6 +360,7 @@ public sealed class AdminController : ApiBaseController
     }
 
     [HttpGet("villages/{villageId:int}/zones")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<List<ZoneDto>>), 200)]
     [ProducesResponseType(typeof(ApiResponse<List<ZoneDto>>), 404)]
     public async Task<ActionResult<ApiResponse<List<ZoneDto>>>> GetZones(
@@ -298,6 +373,7 @@ public sealed class AdminController : ApiBaseController
     }
 
     [HttpGet("villages/{villageId:int}/zones/{zoneId:int}")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<ZoneDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<ZoneDto>), 404)]
     public async Task<ActionResult<ApiResponse<ZoneDto>>> GetZoneById(int villageId, int zoneId, CancellationToken ct)
@@ -346,6 +422,7 @@ public sealed class AdminController : ApiBaseController
     // ==========================================
 
     [HttpGet("property-types")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<List<PropertyTypeDto>>), 200)]
     public async Task<ActionResult<ApiResponse<List<PropertyTypeDto>>>> GetPropertyTypes(CancellationToken ct)
     {
@@ -354,6 +431,7 @@ public sealed class AdminController : ApiBaseController
     }
 
     [HttpGet("property-types/{id:int}")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PropertyTypeDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<PropertyTypeDto>), 404)]
     public async Task<ActionResult<ApiResponse<PropertyTypeDto>>> GetPropertyTypeById(int id, CancellationToken ct)
@@ -396,97 +474,11 @@ public sealed class AdminController : ApiBaseController
     }
 
     // ==========================================
-    // Broker Management (Requirements 7 & 8)
-    // ==========================================
-
-    [HttpGet("brokers")]
-    [ProducesResponseType(typeof(ApiResponse<PagedResult<BrokerProfileDto>>), 200)]
-    public Task<ActionResult<ApiResponse<PagedResult<BrokerProfileDto>>>> GetBrokers(
-        [FromQuery] string? status,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
-        => SendAsync(new Application.Features.Admin.Queries.GetAdminBrokersQuery(status, page, pageSize), ct);
-
-    [HttpPut("brokers/{id:int}/status")]
-    [ProducesResponseType(typeof(ApiResponse<BrokerProfileDto>), 200)]
-    [ProducesResponseType(typeof(ApiResponse<BrokerProfileDto>), 422)]
-    public Task<ActionResult<ApiResponse<BrokerProfileDto>>> SetBrokerStatus(
-        int id,
-        [FromBody] SetBrokerStatusRequest request,
-        CancellationToken ct)
-        => SendAsync(new Application.Features.Admin.Commands.SetBrokerStatusCommand(CurrentUserId(), id, request), ct);
-
-    [HttpGet("broker-requests")]
-    [ProducesResponseType(typeof(ApiResponse<PagedResult<BrokerPropertyRequestDto>>), 200)]
-    public Task<ActionResult<ApiResponse<PagedResult<BrokerPropertyRequestDto>>>> GetBrokerRequests(
-        [FromQuery] string? status,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
-        => SendAsync(new Application.Features.Admin.Queries.GetAllBrokerRequestsQuery(status, page, pageSize), ct);
-
-    [HttpPut("broker-requests/{id:int}/status")]
-    [ProducesResponseType(typeof(ApiResponse<BrokerPropertyRequestDto>), 200)]
-    [ProducesResponseType(typeof(ApiResponse<BrokerPropertyRequestDto>), 422)]
-    public Task<ActionResult<ApiResponse<BrokerPropertyRequestDto>>> SetBrokerRequestStatus(
-        int id,
-        [FromBody] UpdateRequestStatusRequest request,
-        CancellationToken ct)
-        => SendAsync(new Application.Features.Admin.Commands.SetBrokerRequestStatusCommand(CurrentUserId(), id, request), ct);
-
-    /// <summary>Stream sensitive broker ID card images securely to Admin only.</summary>
-    [HttpGet("brokers/{id:int}/id-document")]
-    public async Task<IActionResult> GetBrokerIdDocument(
-        int id,
-        [FromQuery] string side,
-        [FromServices] IPrivateDocumentStorage privateStorage,
-        [FromServices] IRequestStore store,
-        CancellationToken ct)
-    {
-        var profile = await store.GetBrokerProfileAsync(id, ct)
-            ?? await store.GetBrokerProfileByUserIdAsync(id, ct);
-        if (profile is null) return NotFound("Broker profile not found.");
-
-        var relativePath = side?.ToLowerInvariant() == "back"
-            ? profile.IdCardBackPath
-            : profile.IdCardFrontPath;
-
-        if (string.IsNullOrWhiteSpace(relativePath))
-            return NotFound("ID card document not found for this broker.");
-
-        var doc = await privateStorage.GetPrivateDocumentAsync(relativePath, ct);
-        if (doc is null)
-            return NotFound("File not found in storage.");
-
-        return File(doc.Value.Stream, doc.Value.ContentType);
-    }
-
-    /// <summary>Workflow 1 submissions: List all 4-field property listing requests submitted by brokers.</summary>
-    [HttpGet("broker-submissions")]
-    [ProducesResponseType(typeof(ApiResponse<PagedResult<BrokerPropertySubmissionDto>>), 200)]
-    public Task<ActionResult<ApiResponse<PagedResult<BrokerPropertySubmissionDto>>>> GetBrokerSubmissions(
-        [FromQuery] string? status,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
-        => SendAsync(new Application.Features.Admin.Queries.GetAllBrokerSubmissionsQuery(status, page, pageSize), ct);
-
-    /// <summary>Update status and inspection notes for a broker property submission.</summary>
-    [HttpPut("broker-submissions/{id:int}/status")]
-    [ProducesResponseType(typeof(ApiResponse<BrokerPropertySubmissionDto>), 200)]
-    [ProducesResponseType(typeof(ApiResponse<BrokerPropertySubmissionDto>), 422)]
-    public Task<ActionResult<ApiResponse<BrokerPropertySubmissionDto>>> SetBrokerSubmissionStatus(
-        int id,
-        [FromBody] UpdateBrokerSubmissionStatusRequest request,
-        CancellationToken ct)
-        => SendAsync(new Application.Features.Admin.Commands.SetBrokerSubmissionStatusCommand(CurrentUserId(), id, request), ct);
-
-    // ==========================================
     // Property Requirement Leads (Requirement 10)
     // ==========================================
 
     [HttpGet("requirements")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyRequirementDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PropertyRequirementDto>>>> GetRequirements(
         [FromQuery] string? status,
@@ -509,6 +501,7 @@ public sealed class AdminController : ApiBaseController
     // ==========================================
 
     [HttpGet("property-listing-requests")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyListingRequestDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PropertyListingRequestDto>>>> GetListingRequests(
         [FromQuery] string? status,
@@ -518,6 +511,7 @@ public sealed class AdminController : ApiBaseController
         => SendAsync(new Application.Features.ViewingRequests.Queries.GetAllListingRequestsQuery(status, page, pageSize), ct);
 
     [HttpGet("property-listing-requests/{id:int}")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<PropertyListingRequestDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<PropertyListingRequestDto>), 404)]
     public Task<ActionResult<ApiResponse<PropertyListingRequestDto>>> GetListingRequestById(
@@ -534,6 +528,7 @@ public sealed class AdminController : ApiBaseController
         => SendAsync(new Application.Features.ViewingRequests.Commands.UpdateListingRequestStatusCommand(CurrentUserId(), id, request), ct);
 
     [HttpPost("property-listing-requests/{id:int}/create-property")]
+      [ProducesResponseType(typeof(ApiResponse<PropertyDetailsDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<PropertyDetailsDto>), 201)]
     [ProducesResponseType(typeof(ApiResponse<PropertyDetailsDto>), 422)]
     public Task<ActionResult<ApiResponse<PropertyDetailsDto>>> CreatePropertyFromListingRequest(

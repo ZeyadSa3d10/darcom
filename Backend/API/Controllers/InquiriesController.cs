@@ -14,7 +14,7 @@ public sealed class InquiriesController : ApiBaseController
 {
     /// <summary>Public contact-agent form. Rate-limited against spam.</summary>
     [HttpPost("properties/{propertyId:int}")]
-    [EnableRateLimiting("auth")]
+    [EnableRateLimiting("public-write")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 201)]
     [ProducesResponseType(404)]
     public Task<ActionResult<ApiResponse<object?>>> Submit(
@@ -24,6 +24,7 @@ public sealed class InquiriesController : ApiBaseController
         => SendAsync(new CreateInquiryCommand(propertyId, TryGetCurrentUserId(), request), ct);
 
     [HttpGet]
+    [EnableRateLimiting("api-read")]
     [Authorize(Roles = "Admin")]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<InquiryDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<InquiryDto>>>> List(

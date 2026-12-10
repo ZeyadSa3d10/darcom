@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { authService } from '../services/authService.js';
 import { userService } from '../services/userService.js';
-import { SESSION_EXPIRED_EVENT, clearTokens, getAccessToken, refreshAccessToken } from '../services/api.js';
+import { checkAuthSession, SESSION_EXPIRED_EVENT, clearTokens, getAccessToken, refreshAccessToken } from '../services/api.js';
 
 const AuthContext = createContext(null);
 
@@ -11,8 +11,14 @@ export function AuthProvider({ children }) {
 
   const loadMe = useCallback(async () => {
     try {
-      // If no in-memory access token yet (e.g. page reload), silently restore via HttpOnly refresh cookie.
+      // If no in-memory access token yet (e.g. page reload), only call /auth/refresh
+      // when a refresh cookie session is present, avoiding spurious 401 console errors.
       if (!getAccessToken()) {
+        const hasSession = await checkAuthSession();
+        if (!hasSession) {
+          setUser(null);
+          return;
+        }
         const refreshed = await refreshAccessToken();
         if (refreshed?.user) {
           setUser(refreshed.user);
@@ -60,17 +66,18 @@ export function AuthProvider({ children }) {
     return res;
   }, []);
 
+  const adminLogin = useCallback(async (payload) => {
+    const res = await authService.adminLogin(payload);
+    setUser(res.data?.user ?? null);
+    return res;
+  }, []);
+
   const register = useCallback(async (payload) => {
     const res = await authService.register(payload);
     setUser(res.data?.user ?? null);
     return res;
   }, []);
 
-  const registerBroker = useCallback(async (payload) => {
-    const res = await authService.registerBroker(payload);
-    setUser(res.data?.user ?? null);
-    return res;
-  }, []);
 
   const logout = useCallback(async () => {
     await authService.logout();
@@ -89,20 +96,19 @@ export function AuthProvider({ children }) {
       user,
       loading,
       isAuthenticated: !!user,
-      isAdmin: user?.role === 'Admin',
-      isBroker: user?.role === 'Broker',
+      isAdmin: user?.roles?.includes('Admin') ?? user?.role === 'Admin',
       sendEmailOtp,
       verifyEmailOtp,
       googleLogin,
       login,
+      adminLogin,
       register,
-      registerBroker,
       logout,
       revokeAll,
       reloadUser: loadMe,
       refreshUser: loadMe,
     }),
-    [user, loading, sendEmailOtp, verifyEmailOtp, googleLogin, login, register, registerBroker, logout, revokeAll, loadMe],
+    [user, loading, sendEmailOtp, verifyEmailOtp, googleLogin, login, adminLogin, register, logout, revokeAll, loadMe],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

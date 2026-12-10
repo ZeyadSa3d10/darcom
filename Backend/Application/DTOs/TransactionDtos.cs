@@ -22,11 +22,21 @@ public sealed record CreatePurchaseRequest(
     string? PaymentMethod,
     bool FinancingRequired,
     DateTime? PreferredAppointment,
-    string? Timeline);
+    string? Timeline,
+    string? WhatsAppNumber = null);
 
 public sealed record RequestPropertyDto(
     int Id, string Title, string Slug, string ReferenceNumber,
-    decimal Price, string Currency, string Location);
+    decimal Price, string Currency, string Location,
+    string? Purpose = null,
+    string? PropertyType = null,
+    string? VillageName = null,
+    string? ZoneName = null,
+    string? Status = null,
+    string? PrimaryImageUrl = null,
+    int PropertyTypeId = 0,
+    int? Bedrooms = null,
+    int VillageId = 0);
 
 public sealed record PurchaseRequestDto(
     int Id,
@@ -39,7 +49,15 @@ public sealed record PurchaseRequestDto(
     string Phone,
     string? PaymentMethod,
     bool FinancingRequired,
-    string? Timeline);
+    string? Timeline,
+    string? WhatsAppNumber = null,
+    string? Notes = null,
+    string? AdminNotes = null,
+    string? PreferredContact = null,
+    DateTime? PreferredAppointment = null,
+    string? Country = null,
+    string? City = null,
+    DateTime? UpdatedAt = null);
 
 // ---------- Booking (rental) requests ----------
 
@@ -51,7 +69,8 @@ public sealed record CreateBookingRequest(
     DateTime? StartDate,
     string? Duration,
     string? Notes,
-    DateTime? EndDate = null);
+    DateTime? EndDate = null,
+    string? WhatsAppNumber = null);
 
 public sealed record BookingRequestDto(
     int Id,
@@ -63,11 +82,39 @@ public sealed record BookingRequestDto(
     string Email,
     string Phone,
     DateTime? StartDate = null,
-    DateTime? EndDate = null);
+    DateTime? EndDate = null,
+    string? WhatsAppNumber = null,
+    string? Duration = null,
+    string? Notes = null,
+    string? AdminNotes = null,
+    DateTime? UpdatedAt = null);
+
+public sealed record BookingAvailabilityDto(
+    int BookingRequestId,
+    int PropertyId,
+    string PropertyTitle,
+    DateTime StartDate,
+    DateTime EndDate,
+    bool IsAvailable,
+    BookingConflictDto? Conflict);
+
+public sealed record BookingConflictDto(
+    DateTime RequestedStartDate,
+    DateTime RequestedEndDate,
+    DateTime ConflictingStartDate,
+    DateTime ConflictingEndDate,
+    string Status);
+
+public sealed record AvailableRentalDateDto(DateTime StartDate, DateTime EndDate);
 
 // ---------- Admin status changes ----------
 
-public sealed record UpdateRequestStatusRequest(string Status, string? AdminNotes);
+public sealed record UpdateRequestStatusRequest(
+    string Status,
+    string? AdminNotes,
+    int? ConfirmedPropertyId = null,
+    DateTime? ConfirmedStartDate = null,
+    DateTime? ConfirmedEndDate = null);
 
 public sealed record RejectPropertyRequest(string Reason);
 
@@ -77,6 +124,7 @@ public sealed record SellerFeatureDto(string Title, string? Value);
 
 public sealed record SellerImageDto(string Url, string? AltText);
 
+// Retained for persisted broker submission records while broker workflows are retired.
 public sealed record SellerVideoDto(string Url, string? Type);
 
 public sealed record SellerSubmissionRequest(
@@ -105,7 +153,6 @@ public sealed record SellerSubmissionRequest(
     List<int> AmenityIds,
     List<SellerFeatureDto> Features,
     List<SellerImageDto> Images,
-    List<SellerVideoDto> Videos,
     int VillageId = 0,
     int? ZoneId = null,
     string? BuildingNumber = null);
@@ -116,7 +163,8 @@ public sealed record CreateInquiryRequest(
     string? Name,
     string? Email,
     string? Phone,
-    string Message);
+    string Message,
+    string? WhatsAppNumber = null);
 
 public sealed record InquiryDto(
     int Id,
@@ -127,7 +175,8 @@ public sealed record InquiryDto(
     string? Phone,
     string Message,
     bool IsRead,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? WhatsAppNumber = null);
 
 // ---------- General contact ----------
 

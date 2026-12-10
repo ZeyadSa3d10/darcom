@@ -8,7 +8,7 @@ public interface IRequestStore
 {
     // Purchase
     Task<PurchaseRequest?> GetPurchaseAsync(int id, CancellationToken ct = default);
-    Task<PurchaseRequestDto?> GetPurchaseDtoAsync(int id, CancellationToken ct = default);
+    Task<PurchaseRequestDto?> GetPurchaseDtoAsync(int id, CancellationToken ct = default, bool includeAdminFields = true);
     Task<PagedResult<PurchaseRequestDto>> GetMyPurchasesAsync(int buyerId, int page, int pageSize, CancellationToken ct = default);
     Task<PagedResult<PurchaseRequestDto>> GetAllPurchasesAsync(string? status, int page, int pageSize, CancellationToken ct = default);
     Task<bool> HasActivePurchaseAsync(int propertyId, int buyerId, CancellationToken ct = default);
@@ -16,7 +16,7 @@ public interface IRequestStore
 
     // Booking
     Task<BookingRequest?> GetBookingAsync(int id, CancellationToken ct = default);
-    Task<BookingRequestDto?> GetBookingDtoAsync(int id, CancellationToken ct = default);
+    Task<BookingRequestDto?> GetBookingDtoAsync(int id, CancellationToken ct = default, bool includeAdminFields = true);
     Task<PagedResult<BookingRequestDto>> GetMyBookingsAsync(int renterId, int page, int pageSize, CancellationToken ct = default);
     Task<PagedResult<BookingRequestDto>> GetAllBookingsAsync(string? status, int page, int pageSize, CancellationToken ct = default);
     Task<bool> HasActiveBookingAsync(int propertyId, int renterId, CancellationToken ct = default);
@@ -24,6 +24,7 @@ public interface IRequestStore
 
     // Rental Period (Confirmed reservations - Requirement 9)
     Task<bool> HasOverlappingRentalPeriodAsync(int propertyId, DateTime startDate, DateTime endDate, int? excludeId = null, CancellationToken ct = default);
+    Task<List<RentalPeriod>> GetRentalPeriodsForPropertyAsync(int propertyId, CancellationToken ct = default);
     Task AddRentalPeriodAsync(RentalPeriod period, CancellationToken ct = default);
 
     // Broker Property Requests (Requirement 8)
@@ -63,9 +64,11 @@ public interface IRequestStore
     Task<PropertyListingRequestDto?> GetListingRequestDtoAsync(int id, CancellationToken ct = default);
     Task<PagedResult<PropertyListingRequestDto>> GetMyListingRequestsAsync(int userId, int page, int pageSize, CancellationToken ct = default);
     Task<PagedResult<PropertyListingRequestDto>> GetAllListingRequestsAsync(string? status, int page, int pageSize, CancellationToken ct = default);
-    Task<bool> HasActiveListingRequestAsync(int villageId, string buildingNumber, string unitNumber, CancellationToken ct = default);
+    Task<bool> HasActiveListingRequestAsync(int? villageId, string? manualVillageName, string buildingNumber, string unitNumber, CancellationToken ct = default);
     Task<bool> VillageExistsAsync(int villageId, CancellationToken ct = default);
     Task<bool> ZoneBelongsToVillageAsync(int zoneId, int villageId, CancellationToken ct = default);
+    Task<bool> UserExistsAsync(int userId, CancellationToken ct = default);
+    Task SyncUserContactAsync(int userId, string? phoneNumber, string? whatsAppNumber, CancellationToken ct = default);
 
     // Shared
     Task<Property?> GetPropertyAsync(int id, CancellationToken ct = default);

@@ -424,6 +424,7 @@ public sealed class CqrsAndSignalRTests
         var (admin, buyer, _) = await SeedUsersAsync(sp);
         using var scope = sp.CreateScope();
         var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var db = scope.ServiceProvider.GetRequiredService<DarcomDbContext>();
         var notifier = sp.GetRequiredService<CapturingNotifier>();
 
         // 1. Create a Published rental property
@@ -442,6 +443,21 @@ public sealed class CqrsAndSignalRTests
             Status = "Published"
         }));
 
+          var alternateRes = await mediator.Send(new CreatePropertyCommand(admin.Id, "Admin", new CreatePropertyRequest
+          {
+              Title = "Agreed Alternative Chalet",
+              PropertyTypeId = 1,
+              Purpose = "Rent",
+              Price = 8200m,
+              VillageId = 1,
+              LocationId = 1
+          }));
+          var alternatePropertyId = alternateRes.Data!.Id;
+          await mediator.Send(new UpdatePropertyCommand(admin.Id, true, alternatePropertyId, new UpdatePropertyRequest
+          {
+              Status = "Published"
+          }));
+
         var start1 = DateTime.UtcNow.Date.AddDays(10);
         var end1 = DateTime.UtcNow.Date.AddDays(15);
 
@@ -449,6 +465,10 @@ public sealed class CqrsAndSignalRTests
         var b1 = await mediator.Send(new CreateBookingRequestCommand(buyer.Id, new CreateBookingRequest(
             propertyId, "Buyer One", "buyer@darcom.test", "+201001112233", start1, null, null, end1)));
         Assert.True(b1.Succeeded);
+        var requestService = scope.ServiceProvider.GetRequiredService<IRequestService>();
+        var pendingAvailability = await requestService.CheckBookingAvailabilityAsync(b1.Data!.Id);
+        Assert.True(pendingAvailability.Succeeded);
+        Assert.True(pendingAvailability.Data!.IsAvailable);
 
         // Move booking 1 UnderReview -> Approved (creates RentalPeriod & emits booking.confirmed)
         await mediator.Send(new UpdateBookingStatusCommand(admin.Id, b1.Data!.Id,
@@ -456,6 +476,10 @@ public sealed class CqrsAndSignalRTests
         var confirm1 = await mediator.Send(new UpdateBookingStatusCommand(admin.Id, b1.Data!.Id,
             new UpdateRequestStatusRequest("Approved", null), null));
         Assert.True(confirm1.Succeeded);
+        Assert.True(db.Model.FindEntityType(typeof(Property))!
+            .FindProperty(nameof(Property.RentalAvailabilityVersion))!.IsConcurrencyToken);
+        Assert.True((await db.Properties.AsNoTracking().SingleAsync(p => p.Id == propertyId))
+            .RentalAvailabilityVersion > 0);
 
         // 3. Second booking for overlapping dates by another buyer
         int buyer2Id;
@@ -477,14 +501,41 @@ public sealed class CqrsAndSignalRTests
 
         notifier.Events.Clear();
 
-        var overlapEx = await Assert.ThrowsAsync<RequestFailure>(() =>
-            mediator.Send(new CreateBookingRequestCommand(buyer2Id, new CreateBookingRequest(
-                propertyId, "Second Buyer", "buyer2@darcom.test", "+201004445566",
-                start1.AddDays(1), null, null, end1.AddDays(1)))));
+        var overlappingRequest = await mediator.Send(new CreateBookingRequestCommand(buyer2Id, new CreateBookingRequest(
+            propertyId, "Second Buyer", "buyer2@darcom.test", "+201004445566",
+            start1.AddDays(1), null, null, end1.AddDays(1))));
 
-        // Overlap must fail cleanly and NEVER emit a notification
-        Assert.Equal(409, overlapEx.StatusCode);
+        // Customer submissions are leads only: overlaps remain pending and do not reserve dates.
+        Assert.True(overlappingRequest.Succeeded);
+        Assert.Equal(RequestStatus.Pending.ToString(), overlappingRequest.Data!.Status);
+        Assert.Contains(notifier.Events, e => e.EventType == "booking.created");
+
+        await mediator.Send(new UpdateBookingStatusCommand(admin.Id, overlappingRequest.Data.Id,
+            new UpdateRequestStatusRequest("UnderReview", null), null));
+        notifier.Events.Clear();
+        var conflictingConfirmation = await mediator.Send(new UpdateBookingStatusCommand(admin.Id,
+            overlappingRequest.Data.Id, new UpdateRequestStatusRequest("Approved", null), null));
+        Assert.False(conflictingConfirmation.Succeeded);
+        Assert.Equal(409, conflictingConfirmation.StatusCode);
         Assert.Empty(notifier.Events);
+
+          var agreedStart = start1.AddDays(1);
+          var agreedEnd = end1.AddDays(1);
+          var alternativeConfirmation = await mediator.Send(new UpdateBookingStatusCommand(admin.Id,
+              overlappingRequest.Data.Id,
+              new UpdateRequestStatusRequest("Approved", "Customer agreed to alternative dates and chalet.",
+                  alternatePropertyId, agreedStart, agreedEnd), null));
+          Assert.True(alternativeConfirmation.Succeeded);
+          var confirmedPeriod = await db.RentalPeriods.AsNoTracking()
+              .SingleAsync(period => period.BookingRequestId == overlappingRequest.Data.Id);
+          Assert.Equal(alternatePropertyId, confirmedPeriod.PropertyId);
+          Assert.Equal(agreedStart, confirmedPeriod.StartDate);
+          Assert.Equal(agreedEnd, confirmedPeriod.EndDate);
+          var savedRequest = await db.BookingRequests.AsNoTracking()
+              .SingleAsync(request => request.Id == overlappingRequest.Data.Id);
+          Assert.Equal(propertyId, savedRequest.PropertyId);
+          Assert.Equal(start1.AddDays(1), savedRequest.StartDate);
+          Assert.Equal(end1.AddDays(1), savedRequest.EndDate);
     }
 
     [Fact]

@@ -66,3 +66,80 @@ public sealed class GetAllPurchasesQueryHandler
         => _requests.AllPurchasesAsync(request.Status, request.Page, request.PageSize, ct);
 }
 
+public sealed record GetPurchaseRequestByIdQuery(int RequestId)
+    : IQuery<PurchaseRequestDto>;
+
+public sealed class GetPurchaseRequestByIdQueryHandler
+    : IRequestHandler<GetPurchaseRequestByIdQuery, ServiceResult<PurchaseRequestDto>>
+{
+    private readonly IRequestService _requests;
+
+    public GetPurchaseRequestByIdQueryHandler(IRequestService requests) => _requests = requests;
+
+    public Task<ServiceResult<PurchaseRequestDto>> Handle(
+        GetPurchaseRequestByIdQuery request, CancellationToken ct)
+        => _requests.GetPurchaseByIdAsync(request.RequestId, ct);
+}
+
+public sealed record GetBookingRequestByIdQuery(int RequestId)
+    : IQuery<BookingRequestDto>;
+
+public sealed class GetBookingRequestByIdQueryHandler
+    : IRequestHandler<GetBookingRequestByIdQuery, ServiceResult<BookingRequestDto>>
+{
+    private readonly IRequestService _requests;
+
+    public GetBookingRequestByIdQueryHandler(IRequestService requests) => _requests = requests;
+
+    public Task<ServiceResult<BookingRequestDto>> Handle(
+        GetBookingRequestByIdQuery request, CancellationToken ct)
+        => _requests.GetBookingByIdAsync(request.RequestId, ct);
+}
+
+public sealed record CheckBookingAvailabilityQuery(int BookingRequestId)
+    : IQuery<BookingAvailabilityDto>;
+
+public sealed class CheckBookingAvailabilityQueryHandler
+    : IRequestHandler<CheckBookingAvailabilityQuery, ServiceResult<BookingAvailabilityDto>>
+{
+    private readonly IRequestService _requests;
+
+    public CheckBookingAvailabilityQueryHandler(IRequestService requests) => _requests = requests;
+
+    public Task<ServiceResult<BookingAvailabilityDto>> Handle(
+        CheckBookingAvailabilityQuery request, CancellationToken ct)
+        => _requests.CheckBookingAvailabilityAsync(request.BookingRequestId, ct);
+}
+
+public sealed record GetNearestAvailableRentalDatesQuery(int BookingRequestId)
+    : IQuery<List<AvailableRentalDateDto>>;
+
+public sealed class GetNearestAvailableRentalDatesQueryHandler
+    : IRequestHandler<GetNearestAvailableRentalDatesQuery, ServiceResult<List<AvailableRentalDateDto>>>
+{
+    private readonly IRequestService _requests;
+
+    public GetNearestAvailableRentalDatesQueryHandler(IRequestService requests) => _requests = requests;
+
+    public Task<ServiceResult<List<AvailableRentalDateDto>>> Handle(
+        GetNearestAvailableRentalDatesQuery request, CancellationToken ct)
+        => _requests.GetNearestAvailableRentalDatesAsync(request.BookingRequestId, ct);
+}
+
+public sealed record SearchAlternativeRentalPropertiesQuery(
+    int BookingRequestId, int? VillageId, int? PropertyTypeId, int? Bedrooms, int Page, int PageSize)
+    : IQuery<PagedResult<PropertyListDto>>;
+
+public sealed class SearchAlternativeRentalPropertiesQueryHandler
+    : IRequestHandler<SearchAlternativeRentalPropertiesQuery, ServiceResult<PagedResult<PropertyListDto>>>
+{
+    private readonly IRequestService _requests;
+
+    public SearchAlternativeRentalPropertiesQueryHandler(IRequestService requests) => _requests = requests;
+
+    public Task<ServiceResult<PagedResult<PropertyListDto>>> Handle(
+        SearchAlternativeRentalPropertiesQuery request, CancellationToken ct)
+        => _requests.SearchAlternativeRentalsAsync(request.BookingRequestId, request.VillageId,
+            request.PropertyTypeId, request.Bedrooms, request.Page, request.PageSize, ct);
+}
+

@@ -32,4 +32,36 @@ public static class RequestRules
     /// </summary>
     public static bool HasDateOverlap(DateTime startA, DateTime endA, DateTime startB, DateTime endB)
         => startA < endB && endA > startB;
+
+    /// <summary>Valid CRM workflow statuses for client property requirement leads.</summary>
+    public static readonly IReadOnlyList<RequestStatus> LeadStatuses =
+    [
+        RequestStatus.Pending,
+        RequestStatus.Contacted,
+        RequestStatus.Qualified,
+        RequestStatus.Closed,
+        RequestStatus.Rejected
+    ];
+
+    public const string LeadStatusValidationMessage =
+        "Status must be one of: Pending, Contacted, Qualified, Closed, Rejected.";
+
+    /// <summary>Parses a Lead status name against the supported CRM lead statuses (rejects blanks and numeric values).</summary>
+    public static bool TryParseLeadStatus(string? raw, out RequestStatus status)
+        => TryParseEnumName(raw, out status) && LeadStatuses.Contains(status);
+
+    /// <summary>Parses a standard purchase/booking RequestStatus name (excludes Lead-only Qualified/Closed).</summary>
+    public static bool TryParseStandardRequestStatus(string? raw, out RequestStatus status)
+        => TryParseEnumName(raw, out status)
+            && status is not (RequestStatus.Qualified or RequestStatus.Closed);
+
+    private static bool TryParseEnumName(string? raw, out RequestStatus status)
+    {
+        status = default;
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var normalized = raw.Replace(" ", "");
+        // Guard against numeric inputs like "99" or "2" bypassing enum name checks in Enum.TryParse.
+        if (normalized.Length == 0 || !char.IsLetter(normalized[0])) return false;
+        return Enum.TryParse(normalized, true, out status) && Enum.IsDefined(status);
+    }
 }

@@ -14,6 +14,7 @@ public interface IAuthStore
     Task<bool> EmailExistsAsync(string email, CancellationToken ct = default);
     Task<bool> PhoneExistsAsync(string phone, CancellationToken ct = default);
     Task<IList<string>> GetRolesAsync(User user, CancellationToken ct = default);
+    Task<IList<int>> GetRoleIdsAsync(User user, CancellationToken ct = default);
 
     Task<(bool Succeeded, IEnumerable<string> Errors)> CreateUserAsync(
         User user,

@@ -25,7 +25,10 @@ public sealed record UserDto(
     string FullName,
     string Email,
     string? PhoneNumber,
-    string Role);
+    string Role,
+    string? WhatsAppNumber = null,
+    IReadOnlyList<int>? RoleIds = null,
+    IReadOnlyList<string>? Roles = null);
 
 public sealed record AuthResponse(
     string AccessToken,

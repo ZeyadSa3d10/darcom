@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useSettings } from '../../context/SettingsContext.jsx';
-import { useAuth } from '../../context/AuthContext.jsx';
 import { usePurpose } from '../../context/PurposeContext.jsx';
 import Breadcrumbs from '../../components/Breadcrumbs/Breadcrumbs.jsx';
 import PropertyFilters, { EMPTY_FILTERS } from '../../components/PropertyFilters/PropertyFilters.jsx';
@@ -112,10 +111,24 @@ function toQuery(applied) {
 
 export default function Properties() {
   const { t, isRtl } = useSettings();
-  const { isBroker } = useAuth();
-  const { purpose, isRental, isSale, switchPurpose, setPurpose, purposeLabelAr, purposeLabelEn, otherPurposeLabelAr, otherPurposeLabelEn } = usePurpose();
+  const { purpose, canonicalPurpose, isRental, isSale, switchPurpose, setPurpose, purposeLabelAr, purposeLabelEn, otherPurposeLabelAr, otherPurposeLabelEn } = usePurpose();
   const [searchParams, setSearchParams] = useSearchParams();
-  const applied = useMemo(() => parseParams(searchParams), [searchParams]);
+  const parsed = useMemo(() => parseParams(searchParams), [searchParams]);
+  const applied = useMemo(() => {
+    const raw = (parsed.purpose || '').trim().toLowerCase();
+    const normalizedPurpose =
+      raw === 'rent' ? 'Rent' : raw === 'investment' ? 'Investment' : raw === 'sale' ? 'Sale' : canonicalPurpose;
+    return { ...parsed, purpose: normalizedPurpose };
+  }, [parsed, canonicalPurpose]);
+
+  useEffect(() => {
+    const urlPurpose = (searchParams.get('purpose') || '').trim();
+    if (!urlPurpose || urlPurpose !== applied.purpose) {
+      const next = new URLSearchParams(searchParams);
+      next.set('purpose', applied.purpose);
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, applied.purpose, setSearchParams]);
 
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -226,6 +239,15 @@ export default function Properties() {
   const push = useCallback(
     (next, resetPage = true) => {
       const merged = { ...applied, ...next };
+      const rawP = (merged.purpose || '').trim().toLowerCase();
+      merged.purpose =
+        rawP === 'rent'
+          ? 'Rent'
+          : rawP === 'investment'
+            ? 'Investment'
+            : rawP === 'sale'
+              ? 'Sale'
+              : applied.purpose;
       if (resetPage) merged.page = 1;
       setSearchParams(toQuery(merged));
     },
@@ -240,16 +262,18 @@ export default function Properties() {
   };
 
   const applyFilters = (draft) => {
-    push({ ...draft, page: 1 }, false);
+    push({ ...draft, purpose: draft.purpose || applied.purpose, page: 1 }, false);
     setSheetOpen(false);
   };
 
   const clearAll = () => {
-    setSearchParams({});
+    const preservedPurpose = applied.purpose === 'Rent' ? 'Rent' : 'Sale';
+    setSearchParams({ purpose: preservedPurpose });
     setSheetOpen(false);
   };
 
   const removeChip = (key) => {
+    if (key === 'purpose') return;
     push({ [key]: typeof applied[key] === 'boolean' ? false : '', page: 1 }, false);
   };
 
@@ -333,7 +357,6 @@ export default function Properties() {
     const list = [];
     const filterKeys = [
       'q',
-      'purpose',
       'type',
       'villageId',
       'zoneId',
@@ -550,18 +573,6 @@ export default function Properties() {
             </button>
           </div>
 
-          {isBroker && (
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-warning d-none d-md-inline-flex align-items-center gap-1"
-              onClick={() => setLeadModalOpen(true)}
-              style={{ borderColor: '#d4af37', color: '#d4af37', borderRadius: '20px', padding: '0.35rem 0.85rem' }}
-              title={isRtl ? 'اطلب وحدة بمواصفات خاصة' : 'Request Custom Chalet'}
-            >
-              <i className="bi bi-search-heart"></i>
-              <span>{isRtl ? 'مش لاقي الوحدة؟ اطلب مواصفات خاصة' : 'Custom Specs'}</span>
-            </button>
-          )}
 
           {/* Mobile Filters Trigger Button */}
           <button

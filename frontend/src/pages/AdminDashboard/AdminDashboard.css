@@ -5,7 +5,7 @@
 .admin-shell {
   display: grid;
   grid-template-columns: 260px 1fr;
-  min-block-size: calc(100vh - var(--navbar-height));
+  min-block-size: 100vh;
   background-color: var(--neutral-50, #f8fafb);
   font-family: var(--font-body);
 }
@@ -19,8 +19,8 @@
   flex-direction: column;
   gap: 1.5rem;
   position: sticky;
-  top: var(--navbar-height);
-  block-size: calc(100vh - var(--navbar-height));
+  top: 0;
+  block-size: 100vh;
   overflow-y: auto;
   border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
   box-shadow: 2px 0 16px rgba(14, 42, 51, 0.08);
@@ -346,7 +346,7 @@
   .admin-sidebar {
     display: none;
     position: fixed;
-    inset-block-start: var(--navbar-height);
+    inset-block-start: 0;
     inset-block-end: 0;
     inset-inline-start: 0;
     inline-size: 270px;

@@ -90,6 +90,7 @@ export function InquiriesManager({ refreshTrigger = 0 }) {
                   <span className="text-meta">
                     {m.email}
                     {m.phone ? ` · ${m.phone}` : ''}
+                    {m.whatsAppNumber ? ` · WhatsApp: ${m.whatsAppNumber}` : ''}
                   </span>
                 </td>
                 <td className="wrap-cell">{m.message}</td>

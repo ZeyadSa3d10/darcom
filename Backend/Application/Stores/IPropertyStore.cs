@@ -17,10 +17,12 @@ public interface IPropertyStore
     Task<bool> ReferenceExistsAsync(string reference, CancellationToken ct = default);
     Task<bool> PropertyTypeExistsAsync(int id, CancellationToken ct = default);
     Task<bool> LocationExistsAsync(int id, CancellationToken ct = default);
+    Task<bool> UserExistsAsync(int id, CancellationToken ct = default);
     Task<bool> VillageExistsAsync(int id, CancellationToken ct = default);
     Task<bool> ZoneExistsAsync(int id, CancellationToken ct = default);
     Task<bool> ZoneBelongsToVillageAsync(int zoneId, int villageId, CancellationToken ct = default);
     Task AddAsync(Property property, CancellationToken ct = default);
+    Task SetAreaItemsAsync(int propertyId, List<PropertyAreaItem> items, CancellationToken ct = default);
     Task SaveChangesAsync(CancellationToken ct = default);
 
     // Media + children (website.md #22). URLs only — binary storage lives behind IStorageProvider.

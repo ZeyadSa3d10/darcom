@@ -34,25 +34,15 @@ export const authService = {
     return res.data;
   },
 
-  async registerBroker(payload) {
-    const res = await api.post('/auth/register-broker', payload);
+  async login(payload) {
+    const res = await api.post('/auth/login', payload);
     const data = unwrap(res);
     if (data?.accessToken) setAccessToken(data.accessToken);
     return res.data;
   },
 
-  async sendOtp(phoneNumber) {
-    const res = await api.post('/auth/otp/send', { phoneNumber });
-    return res.data;
-  },
-
-  async verifyOtp(phoneNumber, code) {
-    const res = await api.post('/auth/otp/verify', { phoneNumber, code });
-    return res.data;
-  },
-
-  async login(payload) {
-    const res = await api.post('/auth/login', payload);
+  async adminLogin(payload) {
+    const res = await api.post('/auth/admin/login', payload);
     const data = unwrap(res);
     if (data?.accessToken) setAccessToken(data.accessToken);
     return res.data;

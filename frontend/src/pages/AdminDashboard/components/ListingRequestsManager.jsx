@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import LoadingSkeleton from '../../../components/LoadingSkeleton/LoadingSkeleton.jsx';
 import ErrorState from '../../../components/ErrorState/ErrorState.jsx';
 import EmptyState from '../../../components/EmptyState/EmptyState.jsx';
 import { useToast } from '../../../components/Toast/Toast.jsx';
 import { useSettings } from '../../../context/SettingsContext.jsx';
 import { listingRequestService } from '../../../services/listingRequestService.js';
+import { propertyService } from '../../../services/propertyService.js';
 import AdminPropertyForm from './AdminPropertyForm.jsx';
+import AdminPropertyDetailsModal from './AdminPropertyDetailsModal.jsx';
 
 const STATUSES = [
   { value: '', label: 'جميع الحالات / All' },
@@ -50,7 +51,12 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
   // Create Property from Request Modal
   const [createPropRequest, setCreatePropRequest] = useState(null);
   const [createSaving, setCreateSaving] = useState(false);
+  const [createdPropertyId, setCreatedPropertyId] = useState(null);
+  const [uploadedMediaKeys, setUploadedMediaKeys] = useState([]);
+  const [uploadedFloorPlanKey, setUploadedFloorPlanKey] = useState('');
+  const [mediaProgress, setMediaProgress] = useState({});
   const [serverErrors, setServerErrors] = useState({});
+  const [viewPropertyId, setViewPropertyId] = useState(null);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -110,7 +116,7 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
       closeStatusModal();
       loadRequests();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'فشل تحديث الحالة');
+      toast.error(err?.message || err?.response?.data?.message || 'فشل تحديث الحالة');
     } finally {
       setUpdating(false);
     }
@@ -119,29 +125,65 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
   const openCreatePropModal = (req) => {
     setCreatePropRequest(req);
     setServerErrors({});
+    setCreatedPropertyId(null);
+    setUploadedMediaKeys([]);
+    setUploadedFloorPlanKey('');
+    setMediaProgress({});
   };
 
   const closeCreatePropModal = () => {
     setCreatePropRequest(null);
     setCreateSaving(false);
     setServerErrors({});
+    setCreatedPropertyId(null);
+    setUploadedMediaKeys([]);
+    setMediaProgress({});
   };
 
   const handleCreatePropertySubmit = async (propertyData) => {
     if (!createPropRequest) return;
     setCreateSaving(true);
     setServerErrors({});
+    let propertyCreatedDuringSubmit = Boolean(createdPropertyId);
     try {
+      const { mediaFiles = [], floorPlanFile, removeFloorPlan, ...propertyFields } = propertyData;
       const payload = {
-        ...propertyData,
-        villageId: createPropRequest.villageId,
-        zoneId: createPropRequest.zoneId,
-        buildingNumber: createPropRequest.buildingNumber,
-        ownerId: createPropRequest.userId,
+        ...propertyFields,
+        villageId: propertyData.villageId || createPropRequest.villageId,
+        zoneId: propertyData.zoneId || createPropRequest.zoneId || null,
+        buildingNumber: propertyData.buildingNumber || createPropRequest.buildingNumber,
+        ownerId: propertyData.ownerId || null,
         propertyListingRequestId: createPropRequest.id,
       };
 
-      await listingRequestService.adminCreateProperty(createPropRequest.id, payload);
+      let propertyId = createdPropertyId;
+      if (!propertyId) {
+        const response = await listingRequestService.adminCreateProperty(createPropRequest.id, payload);
+        propertyId = (response.data ?? response).id;
+        if (!propertyId) throw new Error('Property was created but its ID was not returned.');
+        propertyCreatedDuringSubmit = true;
+        setCreatedPropertyId(propertyId);
+      } else {
+        await propertyService.update(propertyId, payload);
+      }
+
+      for (const item of mediaFiles) {
+        const key = `${item.kind}:${item.file.name}:${item.file.size}:${item.file.lastModified}`;
+        if (uploadedMediaKeys.includes(key)) continue;
+        await propertyService.uploadMedia(propertyId, item.kind, item.file, null, (event) => {
+          if (event.total) setMediaProgress((progress) => ({ ...progress, [key]: Math.round((event.loaded * 100) / event.total) }));
+        });
+        setUploadedMediaKeys((keys) => [...keys, key]);
+      }
+      if (floorPlanFile) {
+        const key = `${floorPlanFile.name}:${floorPlanFile.size}:${floorPlanFile.lastModified}`;
+        if (uploadedFloorPlanKey !== key) {
+          await propertyService.uploadFloorPlan(propertyId, floorPlanFile);
+          setUploadedFloorPlanKey(key);
+        }
+      } else if (removeFloorPlan) {
+        await propertyService.removeFloorPlan(propertyId);
+      }
       toast.success(
         isRtl
           ? 'تم إنشاء العقار وربطه بطلب المالك بنجاح، وتحويل حالة الطلب إلى مكتمل.'
@@ -150,7 +192,7 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
       closeCreatePropModal();
       loadRequests();
     } catch (err) {
-      const errors = err.response?.data?.errors;
+      const errors = err?.errors || err?.response?.data?.errors;
       if (errors && Array.isArray(errors)) {
         const errMap = {};
         errors.forEach((e) => {
@@ -158,7 +200,13 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
         });
         setServerErrors(errMap);
       }
-      toast.error(err.response?.data?.message || 'فشل إنشاء العقار');
+      if (propertyCreatedDuringSubmit) {
+        toast.error(isRtl
+          ? 'تم حفظ العقار، لكن تعذر رفع بعض الملفات. صحح المشكلة ثم أعد المحاولة لرفع الملفات المتبقية.'
+          : 'The property is saved, but some media could not be uploaded. Fix the issue and retry the remaining uploads.');
+        return;
+      }
+      toast.error(err?.message || err?.response?.data?.message || 'فشل إنشاء العقار');
     } finally {
       setCreateSaving(false);
     }
@@ -277,11 +325,30 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
                           <i className="bi bi-telephone-fill" />
                           <span>{req.phoneNumber}</span>
                         </a>
+                        {req.whatsAppNumber && (
+                          <div className="small text-muted" dir="ltr">
+                            <i className="bi bi-whatsapp text-success me-1" />
+                            <span>{req.whatsAppNumber}</span>
+                          </div>
+                        )}
                       </div>
                     </td>
                     <td>
-                      <div>{req.villageNameAr || req.villageName}</div>
-                      <small className="text-muted">{req.zoneNameAr || req.zoneName}</small>
+                      <div className="d-flex align-items-center gap-1 flex-wrap">
+                        <span>{req.villageNameAr || req.villageName}</span>
+                        {req.manualVillageName && !req.villageId && (
+                          <span className="badge bg-warning-subtle text-dark border" title="Manual customer entry — not yet in Villages catalog">
+                            {isRtl ? 'إدخال يدوي' : 'Manual'}
+                          </span>
+                        )}
+                        {req.purpose && (
+                          <span className="badge bg-info-subtle text-dark border">{req.purpose}</span>
+                        )}
+                      </div>
+                      <small className="text-muted">
+                        {req.zoneNameAr || req.zoneName}
+                        {req.manualZoneName && !req.zoneId ? (isRtl ? ' (منطقة يدوية)' : ' (Manual)') : ''}
+                      </small>
                     </td>
                     <td>
                       <div>
@@ -339,16 +406,15 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
                         )}
 
                         {req.status === 'Completed' && req.propertyId && (
-                          <Link
-                            to={`/properties/${req.propertyId}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
                             className="btn btn-outline-success"
-                            title={isRtl ? 'معاينة العقار المنشور' : 'View published property'}
+                            onClick={() => setViewPropertyId(req.propertyId)}
+                            title={isRtl ? 'عرض تفاصيل العقار والمالك' : 'View property & owner details'}
                           >
-                            <i className="bi bi-box-arrow-up-right me-1" />
-                            {isRtl ? 'عرض العقار' : 'View'}
-                          </Link>
+                            <i className="bi bi-building me-1" />
+                            #{req.propertyId} · {isRtl ? 'عرض' : 'View'}
+                          </button>
                         )}
                       </div>
                     </td>
@@ -521,15 +587,35 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
                   </div>
                 </div>
 
+                {(createPropRequest.manualVillageName || createPropRequest.manualZoneName) && (
+                  <div className="alert alert-warning d-flex align-items-start gap-2 mb-3">
+                    <i className="bi bi-geo-alt-fill fs-5 text-warning" />
+                    <div>
+                      <strong>{isRtl ? 'إدخال يدوي للموقع من العميل:' : 'Customer Manual Location Entry:'}</strong>{' '}
+                      <span>
+                        {createPropRequest.manualVillageName || createPropRequest.villageName}
+                        {(createPropRequest.manualZoneName || createPropRequest.zoneName) ? ` — ${createPropRequest.manualZoneName || createPropRequest.zoneName}` : ''}
+                      </span>
+                      <div className="small text-muted mt-1">
+                        {isRtl
+                          ? 'يرجى مطابقة القرية والمنطقة من القائمة المعتمدة أدناه (أو إضافتها أولاً من إدارة القرى) قبل إنشاء العقار.'
+                          : 'Select or match an official North Coast village & zone below (or add it under Villages Manager first) before publishing.'}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 <AdminPropertyForm
                   initial={{
-                    villageId: createPropRequest.villageId,
-                    zoneId: createPropRequest.zoneId,
+                    villageId: createPropRequest.villageId || '',
+                    zoneId: createPropRequest.zoneId || '',
                     buildingNumber: createPropRequest.buildingNumber,
+                    purpose: createPropRequest.purpose || 'Sale',
                   }}
                   submitLabel={isRtl ? 'إنشاء العقار وربطه بالطلب' : 'Create Property & Complete Request'}
                   saving={createSaving}
                   serverErrors={serverErrors}
+                  mediaProgress={mediaProgress}
                   onSubmit={handleCreatePropertySubmit}
                   idPrefix="cplr"
                 />
@@ -537,6 +623,13 @@ export default function ListingRequestsManager({ refreshTrigger = 0 }) {
             </div>
           </div>
         </div>
+      )}
+
+      {viewPropertyId && (
+        <AdminPropertyDetailsModal
+          propertyId={viewPropertyId}
+          onClose={() => setViewPropertyId(null)}
+        />
       )}
     </div>
   );

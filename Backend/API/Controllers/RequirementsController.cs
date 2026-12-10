@@ -4,6 +4,7 @@ using Application.Features.ViewingRequests.Commands;
 using Application.Features.ViewingRequests.Queries;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -18,6 +19,7 @@ public sealed class RequirementsController : ApiBaseController
 {
     /// <summary>Submit a property requirement lead (public or authenticated).</summary>
     [HttpPost]
+    [EnableRateLimiting("public-write")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<PropertyRequirementDto>), 201)]
     [ProducesResponseType(typeof(ApiResponse<PropertyRequirementDto>), 422)]
@@ -28,6 +30,7 @@ public sealed class RequirementsController : ApiBaseController
 
     /// <summary>Authenticated user views their submitted property requirements.</summary>
     [HttpGet("my")]
+    [EnableRateLimiting("api-read")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<PagedResult<PropertyRequirementDto>>), 200)]
     public Task<ActionResult<ApiResponse<PagedResult<PropertyRequirementDto>>>> My(

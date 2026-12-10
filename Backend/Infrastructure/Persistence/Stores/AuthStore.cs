@@ -58,6 +58,11 @@ public sealed class AuthStore : IAuthStore
     public Task<IList<string>> GetRolesAsync(User user, CancellationToken ct = default)
         => _userManager.GetRolesAsync(user);
 
+    public async Task<IList<int>> GetRoleIdsAsync(User user, CancellationToken ct = default)
+        => await (from userRole in _db.UserRoles.AsNoTracking()
+                  where userRole.UserId == user.Id
+                  select userRole.RoleId).Distinct().ToListAsync(ct);
+
     public async Task<(bool Succeeded, IEnumerable<string> Errors)> CreateUserAsync(
         User user,
         string? password,

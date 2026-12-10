@@ -14,33 +14,33 @@ const CURATED_GALLERY_SETS = {
     '/images/premium-villa.svg',
   ],
   chalet: [
-    '/images/hero-sokhna.svg',
+    '/images/hero-sahel.svg',
     '/images/property-fallback.svg',
     '/images/premium-villa.svg',
   ],
   penthouse: [
-    '/images/hero-cairo.svg',
+    '/images/hero-sahel.svg',
     '/images/property-fallback.svg',
     '/images/premium-villa.svg',
   ],
   apartment: [
-    '/images/hero-cairo.svg',
+    '/images/hero-sahel.svg',
     '/images/property-fallback.svg',
-    '/images/hero-gouna.svg',
+    '/images/premium-villa.svg',
   ],
   townhouse: [
-    '/images/hero-cairo.svg',
-    '/images/property-fallback.svg',
     '/images/hero-sahel.svg',
+    '/images/property-fallback.svg',
+    '/images/premium-villa.svg',
   ],
   duplex: [
-    '/images/hero-gouna.svg',
+    '/images/hero-sahel.svg',
     '/images/property-fallback.svg',
-    '/images/hero-sokhna.svg',
+    '/images/premium-villa.svg',
   ],
 };
 
-export default function PropertyGallery({ images = [], videos = [], title = '', propertyType = 'villa' }) {
+export default function PropertyGallery({ images = [], title = '', propertyType = 'villa' }) {
   const [mainSwiper, setMainSwiper] = useState(null);
   const [thumbs, setThumbs] = useState(null);
   const [lightbox, setLightbox] = useState(-1);
@@ -69,12 +69,7 @@ export default function PropertyGallery({ images = [], videos = [], title = '', 
     }));
   }
 
-  const slides = [
-    ...resolvedImages,
-    ...videos.map((v) => ({ kind: 'video', url: v.url, alt: v.altText || `${title} — video` })),
-  ];
-
-  const poster = slides[0]?.url;
+  const slides = resolvedImages;
 
   const close = useCallback(() => setLightbox(-1), []);
   const step = useCallback(
@@ -113,8 +108,7 @@ export default function PropertyGallery({ images = [], videos = [], title = '', 
         >
           {slides.map((s, i) => (
             <SwiperSlide key={i}>
-              {s.kind === 'image' ? (
-                <button
+              <button
                   type="button"
                   className="slide-btn"
                   onClick={() => setLightbox(i)}
@@ -128,9 +122,6 @@ export default function PropertyGallery({ images = [], videos = [], title = '', 
                   />
                   <div className="gallery-slide-overlay"></div>
                 </button>
-              ) : (
-                <video src={s.url} poster={poster} controls preload="none" aria-label={s.alt} />
-              )}
             </SwiperSlide>
           ))}
         </Swiper>
@@ -192,13 +183,7 @@ export default function PropertyGallery({ images = [], videos = [], title = '', 
         >
           {slides.map((s, i) => (
             <SwiperSlide key={i} className={i === activeIndex ? 'active-thumb' : ''}>
-              {s.kind === 'image' ? (
-                <img src={s.url} alt="" loading="lazy" aria-hidden="true" />
-              ) : (
-                <span className="thumb-video" aria-hidden="true">
-                  <i className="bi bi-play-circle-fill"></i>
-                </span>
-              )}
+              <img src={s.url} alt="" loading="lazy" aria-hidden="true" />
             </SwiperSlide>
           ))}
         </Swiper>
@@ -239,11 +224,7 @@ export default function PropertyGallery({ images = [], videos = [], title = '', 
           )}
 
           <div className="lb-stage" onClick={(e) => e.stopPropagation()}>
-            {slides[lightbox].kind === 'image' ? (
-              <img src={slides[lightbox].url} alt={slides[lightbox].alt} />
-            ) : (
-              <video src={slides[lightbox].url} poster={poster} controls autoPlay />
-            )}
+            <img src={slides[lightbox].url} alt={slides[lightbox].alt} />
             <div className="lb-footer-info">
               <span className="lb-title">{title}</span>
               <span className="lb-count">{lightbox + 1} of {slides.length}</span>

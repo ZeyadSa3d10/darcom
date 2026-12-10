@@ -20,7 +20,9 @@ public sealed class PropertyConfiguration : IEntityTypeConfiguration<Property>
         b.Property(p => p.FurnishedStatus).HasMaxLength(64);
         b.Property(p => p.FinishingStatus).HasMaxLength(64);
         b.Property(p => p.Developer).HasMaxLength(160);
+        b.Property(p => p.FloorPlanImageUrl).HasMaxLength(1000);
         b.Property(p => p.RejectionReason).HasMaxLength(1000);
+        b.Property(p => p.RentalAvailabilityVersion).IsConcurrencyToken();
 
         b.HasIndex(p => p.Slug).IsUnique();
         b.HasIndex(p => p.ReferenceNumber).IsUnique();
@@ -86,6 +88,21 @@ public sealed class PropertyImageConfiguration : IEntityTypeConfiguration<Proper
         b.HasOne(i => i.Property).WithMany(p => p.Images)
             .HasForeignKey(i => i.PropertyId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(i => i.PropertyId);
+    }
+}
+
+public sealed class PropertyAreaItemConfiguration : IEntityTypeConfiguration<PropertyAreaItem>
+{
+    public void Configure(EntityTypeBuilder<PropertyAreaItem> b)
+    {
+        b.ToTable("PropertyAreaItems");
+        b.Property(i => i.RoomName).HasMaxLength(120).IsRequired();
+        b.Property(i => i.Width).HasPrecision(10, 2);
+        b.Property(i => i.Length).HasPrecision(10, 2);
+        b.Property(i => i.Area).HasPrecision(10, 2);
+        b.HasIndex(i => new { i.PropertyId, i.SortOrder });
+        b.HasOne(i => i.Property).WithMany(p => p.AreaItems)
+            .HasForeignKey(i => i.PropertyId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 

@@ -8,7 +8,8 @@ namespace Application.Stores;
 public interface IAdminStore
 {
     Task<DashboardDto> GetDashboardAsync(CancellationToken ct = default);
-    Task<PagedResult<AdminUserDto>> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<AdminUserDto>> GetUsersAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default);
+    Task<List<string>> GetRolesAsync(CancellationToken ct = default);
     Task<AdminUserDto?> GetUserAsync(int userId, CancellationToken ct = default);
     Task<(int Id, string OldRole)?> SetUserRoleAsync(int userId, string roleName, CancellationToken ct = default);
     Task<List<AdminAgentDto>> GetAgentsAsync(CancellationToken ct = default);

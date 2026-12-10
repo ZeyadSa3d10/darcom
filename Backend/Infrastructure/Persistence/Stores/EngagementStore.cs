@@ -102,7 +102,7 @@ public sealed class EngagementStore : IEngagementStore
     public async Task<PagedResult<NotificationDto>> GetNotificationsAsync(int userId, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.Notifications.AsNoTracking()
-            .Where(n => n.UserId == userId)
+            .Where(n => n.UserId == userId && n.Type != "booking-suggestion")
             .OrderByDescending(n => n.CreatedAt);
         var total = await query.CountAsync(ct);
         var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
@@ -117,7 +117,7 @@ public sealed class EngagementStore : IEngagementStore
     }
 
     public Task<int> GetUnreadCountAsync(int userId, CancellationToken ct = default)
-        => _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead, ct);
+        => _db.Notifications.CountAsync(n => n.UserId == userId && !n.IsRead && n.Type != "booking-suggestion", ct);
 
     public async Task<bool> MarkReadAsync(int userId, int notificationId, CancellationToken ct = default)
     {

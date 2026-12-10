@@ -27,8 +27,9 @@ public sealed class UserService : IUserService
             return ServiceResult<UserDto>.NotFound("User not found.");
 
         var roles = await _store.GetRolesAsync(user, ct);
+        var roleIds = await _store.GetRoleIdsAsync(user, ct);
         var roleName = roles.FirstOrDefault() ?? "Buyer";
-        return ServiceResult<UserDto>.Ok(ToDto(user, roleName));
+        return ServiceResult<UserDto>.Ok(ToDto(user, roleName, roles, roleIds));
     }
 
     public async Task<ServiceResult<UserDto>> UpdateProfileAsync(int userId, UpdateProfileRequest request, CancellationToken ct = default)
@@ -39,12 +40,15 @@ public sealed class UserService : IUserService
 
         user.FullName = request.FullName.Trim();
         user.PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
+        if (request.WhatsAppNumber is not null)
+            user.WhatsAppNumber = string.IsNullOrWhiteSpace(request.WhatsAppNumber) ? null : request.WhatsAppNumber.Trim();
         user.UpdatedAt = DateTime.UtcNow;
         await _store.UpdateUserAsync(user, ct);
 
         var roles = await _store.GetRolesAsync(user, ct);
+        var roleIds = await _store.GetRoleIdsAsync(user, ct);
         var roleName = roles.FirstOrDefault() ?? "Buyer";
-        return ServiceResult<UserDto>.Ok(ToDto(user, roleName), "Profile updated.");
+        return ServiceResult<UserDto>.Ok(ToDto(user, roleName, roles, roleIds), "Profile updated.");
     }
 
     public async Task<ServiceResult<object?>> ChangePasswordAsync(int userId, ChangePasswordRequest request, CancellationToken ct = default)
@@ -66,6 +70,7 @@ public sealed class UserService : IUserService
         return ServiceResult<object?>.Ok(null, "Password changed. Please log in again.");
     }
 
-    private static UserDto ToDto(Domain.Entities.User user, string roleName)
-        => new(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, roleName);
+    private static UserDto ToDto(Domain.Entities.User user, string roleName, IList<string> roles, IList<int> roleIds)
+        => new(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, roleName,
+            user.WhatsAppNumber, roleIds.ToArray(), roles.ToArray());
 }

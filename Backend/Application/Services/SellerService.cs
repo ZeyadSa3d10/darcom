@@ -110,8 +110,6 @@ public sealed class SellerService : ISellerService
 
         foreach (var img in request.Images)
             await _properties.AttachImageAsync(property.Id, img.Url.Trim(), img.AltText, ct);
-        foreach (var vid in request.Videos)
-            await _properties.AttachVideoAsync(property.Id, vid.Url.Trim(), vid.Type, ct);
         await _properties.SetFeaturesAsync(property.Id,
             request.Features.Select(f => (f.Title.Trim(), f.Value)).ToList(), ct);
         await _properties.SetAmenitiesAsync(property.Id, request.AmenityIds.Distinct().ToList(), ct);

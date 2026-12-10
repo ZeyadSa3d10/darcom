@@ -48,7 +48,6 @@ export default function Footer() {
   ];
 
   const advisoryLinks = [
-    { label: isRtl ? 'دليل كبار المطورين' : 'Premier Developers Directory', to: '/developers' },
     { label: isRtl ? 'مقارنة العقارات الفورية' : 'Compare Residences', to: '/compare' },
     { label: t('footer.sellWithUs', 'Sell with Us (Private Circle)'), to: '/sell' },
     { label: isRtl ? 'استشارات الاستثمار العقاري' : 'Investment Portfolio Advisory', to: '/contact' },

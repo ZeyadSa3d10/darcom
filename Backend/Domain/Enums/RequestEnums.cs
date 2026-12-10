@@ -1,6 +1,10 @@
 namespace Domain.Enums;
 
-/// <summary>Lifecycle of a purchase / booking request (website.md #19).</summary>
+/// <summary>
+/// Lifecycle of a purchase / booking / requirement request.
+/// Standard purchase &amp; booking workflows use Pending..Cancelled;
+/// client requirement leads (PropertyRequirement) use Pending, Contacted, Qualified, Closed, Rejected.
+/// </summary>
 public enum RequestStatus
 {
     Pending = 0,
@@ -10,7 +14,9 @@ public enum RequestStatus
     Approved = 4,
     Rejected = 5,
     Completed = 6,
-    Cancelled = 7
+    Cancelled = 7,
+    Qualified = 8,
+    Closed = 9
 }
 
 public enum PaymentStatus

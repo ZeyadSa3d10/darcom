@@ -4,12 +4,25 @@ export const adminService = {
   ping: () => api.get('/admin/ping').then((r) => r.data),
   dashboard: () => api.get('/admin/dashboard').then((r) => r.data),
   properties: (params = {}) => api.get('/admin/properties', { params }).then((r) => r.data),
+  propertyById: (id) => api.get(`/admin/properties/${id}`).then((r) => r.data),
   purchaseRequests: (params = {}) =>
     api.get('/admin/purchase-requests', { params }).then((r) => r.data),
+  purchaseRequestById: (id) =>
+    api.get(`/admin/purchase-requests/${id}`).then((r) => r.data),
   setPurchaseStatus: (id, payload) =>
     api.put(`/admin/purchase-requests/${id}/status`, payload).then((r) => r.data),
   bookingRequests: (params = {}) =>
     api.get('/admin/booking-requests', { params }).then((r) => r.data),
+  bookingRequestById: (id) =>
+    api.get(`/admin/booking-requests/${id}`).then((r) => r.data),
+  checkRentalAvailability: (id) =>
+    api.get(`/admin/booking-requests/${id}/availability`).then((r) => r.data),
+  nearestAvailableRentalDates: (id) =>
+    api.get(`/admin/booking-requests/${id}/nearest-available-dates`).then((r) => r.data),
+  availableRentalAlternatives: (id, params = {}) =>
+    api.get(`/admin/booking-requests/${id}/available-rentals`, { params }).then((r) => r.data),
+  rentalVillages: () => api.get('/lookups/villages').then((r) => r.data?.data ?? []),
+  rentalPropertyTypes: () => api.get('/lookups/property-types').then((r) => r.data?.data ?? []),
   setBookingStatus: (id, payload) =>
     api.put(`/admin/booking-requests/${id}/status`, payload).then((r) => r.data),
   approveProperty: (id) => api.put(`/admin/properties/${id}/approve`).then((r) => r.data),
@@ -19,6 +32,7 @@ export const adminService = {
   markInquiryRead: (id) => api.put(`/admin/inquiries/${id}/read`).then((r) => r.data),
   auditLogs: (params = {}) => api.get('/admin/audit-logs', { params }).then((r) => r.data),
   users: (params = {}) => api.get('/admin/users', { params }).then((r) => r.data),
+  roles: () => api.get('/admin/roles').then((r) => r.data),
   setUserRole: (id, role) => api.put(`/admin/users/${id}/role`, { role }).then((r) => r.data),
   agents: () => api.get('/admin/agents').then((r) => r.data),
   reviews: (params = {}) => api.get('/admin/reviews', { params }).then((r) => r.data),
@@ -84,11 +98,7 @@ export const adminService = {
 
   // Rental Periods Tracking (Requirement 9)
   propertyRentalPeriods: (propertyId) =>
-    api
-      .get('/admin/properties/rental-periods', {
-        params: propertyId ? { propertyId } : {},
-      })
-      .then((r) => r.data),
+    api.get(`/admin/properties/${propertyId}/rental-periods`).then((r) => r.data),
 
   // Admin rental period management
   createRentalPeriod: (propertyId, payload) =>

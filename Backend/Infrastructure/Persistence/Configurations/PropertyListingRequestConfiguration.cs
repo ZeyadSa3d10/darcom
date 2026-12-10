@@ -11,9 +11,13 @@ public sealed class PropertyListingRequestConfiguration : IEntityTypeConfigurati
         b.ToTable("PropertyListingRequests");
 
         b.Property(r => r.RequestNumber).HasMaxLength(32).IsRequired();
+        b.Property(r => r.ManualVillageName).HasMaxLength(160);
+        b.Property(r => r.ManualZoneName).HasMaxLength(160);
+        b.Property(r => r.Purpose).HasMaxLength(32);
         b.Property(r => r.BuildingNumber).HasMaxLength(64).IsRequired();
         b.Property(r => r.UnitNumber).HasMaxLength(64).IsRequired();
         b.Property(r => r.PhoneNumber).HasMaxLength(32).IsRequired();
+        b.Property(r => r.WhatsAppNumber).HasMaxLength(32);
         b.Property(r => r.AdminNotes).HasColumnType("nvarchar(max)");
 
         b.HasIndex(r => r.RequestNumber).IsUnique();

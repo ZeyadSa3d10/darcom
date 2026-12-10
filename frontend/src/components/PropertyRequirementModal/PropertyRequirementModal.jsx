@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Modal from '../Modal/Modal.jsx';
 import FormField from '../FormField/FormField.jsx';
+import LocationCombobox from '../LocationCombobox/LocationCombobox.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { locationService } from '../../services/locationService.js';
 import { requirementService } from '../../services/requirementService.js';
+import { cleanPhoneNumber, normalizeDigits } from '../../utils/phoneUtils.js';
 import './PropertyRequirementModal.css';
 
 export default function PropertyRequirementModal({
@@ -13,7 +16,7 @@ export default function PropertyRequirementModal({
   initialPurpose = 'Sale',
   initialVillage = '',
 }) {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
   const { t, isRtl } = useSettings();
 
   const [villages, setVillages] = useState([]);
@@ -22,15 +25,19 @@ export default function PropertyRequirementModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [success, setSuccess] = useState(false);
   const [submittedLead, setSubmittedLead] = useState(null);
+  const submitLock = useRef(false);
 
   const [form, setForm] = useState({
     purpose: initialPurpose || 'Sale',
     customerName: '',
     customerEmail: '',
     customerPhone: '',
+    whatsAppNumber: '',
     propertyTypeId: '',
     villageId: '',
+    manualVillageName: '',
     zoneId: '',
+    manualZoneName: '',
     minPrice: '',
     maxPrice: '',
     bedrooms: '',
@@ -50,12 +57,14 @@ export default function PropertyRequirementModal({
       setForm((prev) => ({
         ...prev,
         purpose: initialPurpose || 'Sale',
+        villageId: initialVillage || prev.villageId || '',
         customerName: user?.fullName || prev.customerName || '',
         customerEmail: user?.email || prev.customerEmail || '',
         customerPhone: user?.phoneNumber || prev.customerPhone || '',
+        whatsAppNumber: user?.whatsAppNumber || prev.whatsAppNumber || '',
       }));
     }
-  }, [isOpen, initialPurpose, user]);
+  }, [isOpen, initialPurpose, initialVillage, user]);
 
   const selectedVillage = useMemo(() => {
     if (!form.villageId) return null;
@@ -65,25 +74,59 @@ export default function PropertyRequirementModal({
   const availableZones = selectedVillage?.zones ?? [];
 
   const setField = (key) => (e) => {
-    const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    let v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (key === 'customerPhone' || key === 'whatsAppNumber') {
+      v = cleanPhoneNumber(normalizeDigits(v));
+    }
     setForm((f) => ({ ...f, [key]: v }));
   };
 
-  const handleVillageSelect = (e) => {
-    const vId = e.target.value;
+  const handleVillageCombo = ({ id, manualText }) => {
     setForm((f) => ({
       ...f,
-      villageId: vId,
-      zoneId: '', // Reset zone when village changes
+      villageId: id ? String(id) : '',
+      manualVillageName: id ? '' : manualText,
+      zoneId: '',
+      manualZoneName: '',
+    }));
+  };
+
+  const handleZoneCombo = ({ id, manualText }) => {
+    setForm((f) => ({
+      ...f,
+      zoneId: id ? String(id) : '',
+      manualZoneName: id ? '' : manualText,
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitLock.current) return;
     setErrorMsg('');
 
-    if (!form.customerName.trim() || !form.customerEmail.trim() || !form.customerPhone.trim()) {
-      setErrorMsg(t('leads.fillRequired', 'Please fill in your name, email, and phone number.'));
+    const phoneDigits = cleanPhoneNumber(form.customerPhone).replace(/\D/g, '');
+    const waDigits = cleanPhoneNumber(form.whatsAppNumber).replace(/\D/g, '');
+
+    if (!form.customerName.trim() || !form.customerEmail.trim() || phoneDigits.length < 8) {
+      setErrorMsg(
+        isRtl
+          ? 'يرجى إدخال الاسم والبريد الإلكتروني ورقم الهاتف الصحيح.'
+          : t('leads.fillRequired', 'Please fill in your name, email, and valid phone number.')
+      );
+      return;
+    }
+
+    if (waDigits.length < 8) {
+      setErrorMsg(
+        isRtl
+          ? 'يرجى إدخال رقم واتساب صحيح (8 أرقام على الأقل).'
+          : 'Please enter a valid WhatsApp number (at least 8 digits).'
+      );
+      return;
+    }
+
+    if (form.minPrice && form.maxPrice && Number(form.minPrice) > Number(form.maxPrice)) {
+      setErrorMsg(t('leads.invalidBudget', 'Minimum price cannot exceed maximum price.'));
       return;
     }
 
@@ -94,16 +137,20 @@ export default function PropertyRequirementModal({
       }
     }
 
+    submitLock.current = true;
     setSubmitting(true);
     try {
       const payload = {
         customerName: form.customerName.trim(),
         customerEmail: form.customerEmail.trim(),
-        customerPhone: form.customerPhone.trim(),
+        customerPhone: cleanPhoneNumber(form.customerPhone),
+        whatsAppNumber: cleanPhoneNumber(form.whatsAppNumber) || null,
         purpose: form.purpose,
         propertyTypeId: form.propertyTypeId ? Number(form.propertyTypeId) : null,
         villageId: form.villageId ? Number(form.villageId) : null,
         zoneId: form.zoneId ? Number(form.zoneId) : null,
+        manualVillageName: form.villageId ? null : form.manualVillageName?.trim() || null,
+        manualZoneName: form.zoneId ? null : form.manualZoneName?.trim() || null,
         minPrice: form.minPrice ? Number(form.minPrice) : null,
         maxPrice: form.maxPrice ? Number(form.maxPrice) : null,
         bedrooms: form.bedrooms ? Number(form.bedrooms) : null,
@@ -115,10 +162,12 @@ export default function PropertyRequirementModal({
 
       const res = await requirementService.submit(payload);
       setSubmittedLead(res.data);
+      refreshUser?.().catch(() => {});
       setSuccess(true);
     } catch (err) {
       setErrorMsg(err.response?.data?.message || err.message || t('leads.submitFailed', 'Failed to submit request.'));
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -129,7 +178,7 @@ export default function PropertyRequirementModal({
     <Modal
       title={
         success
-          ? t('leads.successTitle', 'Request Received')
+          ? (isRtl ? 'تم استلام طلبك' : t('leads.successTitle', 'Request Received'))
           : t('leads.modalTitle', 'Request a Custom Property in North Coast')
       }
       onClose={onClose}
@@ -137,12 +186,11 @@ export default function PropertyRequirementModal({
       {success ? (
         <div className="req-success-box">
           <i className="bi bi-check-circle-fill req-success-icon"></i>
-          <h3>{t('leads.thankYou', 'Thank You!')}</h3>
+          <h3>{isRtl ? 'شكرًا لك!' : t('leads.thankYou', 'Thank You!')}</h3>
           <p className="text-muted">
-            {t(
-              'leads.successDesc',
-              'We have received your custom property specifications. Our North Coast luxury property specialists will contact you with matching exclusive opportunities.'
-            )}
+            {isRtl
+              ? 'تم إرسال طلبك بنجاح، وسيتواصل معك فريقنا في أسرع وقت.'
+              : t('leads.successDesc', 'Your request has been submitted successfully. Our team will contact you as soon as possible.')}
           </p>
           {submittedLead && (
             <p className="text-meta">
@@ -150,9 +198,12 @@ export default function PropertyRequirementModal({
             </p>
           )}
           <div className="mt-4">
-            <button type="button" className="btn btn-brand px-4" onClick={onClose}>
-              {t('common.done', 'Done')}
-            </button>
+              <button type="button" className="btn btn-outline-secondary px-4" onClick={onClose}>
+                {isRtl ? 'إغلاق' : t('common.done', 'Done')}
+              </button>
+              <Link className="btn btn-brand px-4" to="/properties" onClick={onClose}>
+                {isRtl ? 'تصفح العقارات' : 'Browse properties'}
+              </Link>
           </div>
         </div>
       ) : (
@@ -180,32 +231,34 @@ export default function PropertyRequirementModal({
           </div>
 
           <div className="req-grid-2">
-            <FormField id="req-village" label={t('propertiesPage.village', 'North Coast Village')}>
-              <select id="req-village" className="form-select" value={form.villageId} onChange={handleVillageSelect}>
-                <option value="">{t('propertiesPage.anyVillage', 'Any Village / Open')}</option>
-                {villages.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+            <FormField
+              id="req-village"
+              label={t('propertiesPage.village', isRtl ? 'القرية (الساحل الشمالي)' : 'North Coast Village')}
+              hint={isRtl ? 'اختر من القائمة أو اكتب يدوياً' : 'Pick a suggestion or type manually'}
+            >
+              <LocationCombobox
+                id="req-village"
+                options={villages}
+                selectedId={form.villageId}
+                manualText={form.manualVillageName}
+                onChange={handleVillageCombo}
+                placeholder={isRtl ? 'ابحث أو اكتب اسم القرية…' : 'Search or type village…'}
+              />
             </FormField>
 
-            <FormField id="req-zone" label={t('propertiesPage.zone', 'Zone / Bay')}>
-              <select
+            <FormField
+              id="req-zone"
+              label={t('propertiesPage.zone', isRtl ? 'المنطقة / المرحلة' : 'Zone / Phase')}
+              hint={isRtl ? 'اقتراحات مفلترة أو إدخال يدوي' : 'Filtered suggestions or custom text'}
+            >
+              <LocationCombobox
                 id="req-zone"
-                className="form-select"
-                value={form.zoneId}
-                onChange={setField('zoneId')}
-                disabled={!form.villageId || availableZones.length === 0}
-              >
-                <option value="">{t('propertiesPage.anyZone', 'Any Zone')}</option>
-                {availableZones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.name}
-                  </option>
-                ))}
-              </select>
+                options={form.villageId ? availableZones : []}
+                selectedId={form.zoneId}
+                manualText={form.manualZoneName}
+                onChange={handleZoneCombo}
+                placeholder={isRtl ? 'اختر المنطقة أو اكتب يدوياً…' : 'Select zone or type manually…'}
+              />
             </FormField>
           </div>
 
@@ -264,6 +317,7 @@ export default function PropertyRequirementModal({
                 <input
                   id="req-start-date"
                   type="date"
+                  min={new Date().toISOString().split('T')[0]}
                   className="form-control"
                   value={form.startDate}
                   onChange={setField('startDate')}
@@ -273,6 +327,7 @@ export default function PropertyRequirementModal({
                 <input
                   id="req-end-date"
                   type="date"
+                  min={form.startDate || new Date().toISOString().split('T')[0]}
                   className="form-control"
                   value={form.endDate}
                   onChange={setField('endDate')}
@@ -319,13 +374,39 @@ export default function PropertyRequirementModal({
                 required
               />
             </FormField>
-            <FormField id="req-phone" label={t('leads.phone', 'Phone / WhatsApp')} required>
+            <FormField id="req-phone" label={t('leads.phone', isRtl ? 'رقم الهاتف' : 'Phone Number')} required>
               <input
                 id="req-phone"
                 type="tel"
+                dir="ltr"
                 className="form-control"
                 value={form.customerPhone}
                 onChange={setField('customerPhone')}
+                placeholder="e.g. 01012345678"
+                required
+              />
+            </FormField>
+            <FormField
+              id="req-whatsapp"
+              label={isRtl ? 'رقم الواتساب' : 'WhatsApp Number'}
+              required
+              hint={
+                <button
+                  type="button"
+                  className="btn btn-link btn-sm p-0 text-decoration-none"
+                  onClick={() => setForm((f) => ({ ...f, whatsAppNumber: f.customerPhone }))}
+                >
+                  {isRtl ? 'نفس رقم الهاتف' : 'Same as phone'}
+                </button>
+              }
+            >
+              <input
+                id="req-whatsapp"
+                type="tel"
+                dir="ltr"
+                className="form-control"
+                value={form.whatsAppNumber}
+                onChange={setField('whatsAppNumber')}
                 placeholder="e.g. 01012345678"
                 required
               />

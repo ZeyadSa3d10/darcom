@@ -73,3 +73,16 @@
   margin-bottom: 1rem;
 }
 
+
+.req-modal-form .form-control,
+.req-modal-form .form-select {
+  border-radius: 10px;
+  border-color: rgba(20, 66, 79, 0.18);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.req-modal-form .form-control:focus,
+.req-modal-form .form-select:focus {
+  border-color: var(--brand-primary, #14424f);
+  box-shadow: 0 0 0 3px rgba(20, 66, 79, 0.08);
+}

@@ -18,6 +18,7 @@ public interface IAuthService
     Task<ServiceResult<AuthTokenBundle>> RegisterAsync(RegisterRequest request, string? ipAddress = null, CancellationToken ct = default);
     Task<ServiceResult<AuthTokenBundle>> RegisterBrokerAsync(RegisterBrokerDto request, string? ipAddress = null, CancellationToken ct = default);
     Task<ServiceResult<AuthTokenBundle>> LoginAsync(LoginRequest request, string? ipAddress = null, CancellationToken ct = default);
+    Task<ServiceResult<AuthTokenBundle>> AdminLoginAsync(LoginRequest request, string? ipAddress = null, CancellationToken ct = default);
     Task<ServiceResult<AuthTokenBundle>> RefreshAsync(string refreshToken, string? ipAddress = null, CancellationToken ct = default);
     Task<ServiceResult<object?>> LogoutAsync(int userId, string? refreshToken = null, string? ipAddress = null, CancellationToken ct = default);
     Task<ServiceResult<object?>> RevokeAllSessionsAsync(int userId, string? ipAddress = null, CancellationToken ct = default);
@@ -414,6 +415,41 @@ public sealed class AuthService : IAuthService
         return ServiceResult<AuthTokenBundle>.Ok(bundle, "Logged in successfully.");
     }
 
+    public async Task<ServiceResult<AuthTokenBundle>> AdminLoginAsync(
+        LoginRequest request,
+        string? ipAddress = null,
+        CancellationToken ct = default)
+    {
+        var term = request.Email.Trim();
+        var user = await _store.FindUserByEmailOrPhoneAsync(term, ct);
+        if (user is null || !user.IsActive)
+            return ServiceResult<AuthTokenBundle>.Unauthorized("Invalid credentials.");
+
+        var (succeeded, isLockedOut) = await _store.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true, ct);
+        if (isLockedOut)
+        {
+            await _audit.LogAsync(user.Id, "auth.admin-login-locked", "User", user.Id.ToString(), null, "Lockout", ipAddress, ct);
+            return ServiceResult<AuthTokenBundle>.Fail("Account temporarily locked due to multiple failed attempts. Please try again later.", 429);
+        }
+
+        if (!succeeded)
+        {
+            await _audit.LogAsync(user.Id, "auth.admin-login-failed", "User", user.Id.ToString(), null, "BadCredentials", ipAddress, ct);
+            return ServiceResult<AuthTokenBundle>.Unauthorized("Invalid credentials.");
+        }
+
+        var roles = await _store.GetRolesAsync(user, ct);
+        if (!roles.Any(r => r.Equals("Admin", StringComparison.OrdinalIgnoreCase)))
+        {
+            await _audit.LogAsync(user.Id, "auth.admin-login-denied-role", "User", user.Id.ToString(), null, "NonAdmin", ipAddress, ct);
+            return ServiceResult<AuthTokenBundle>.Unauthorized("Invalid credentials.");
+        }
+
+        var bundle = await IssueTokensAsync(user, ipAddress, ct);
+        await _audit.LogAsync(user.Id, "auth.admin-login", "User", user.Id.ToString(), null, "Success", ipAddress, ct);
+        return ServiceResult<AuthTokenBundle>.Ok(bundle, "Admin authenticated successfully.");
+    }
+
     public async Task<ServiceResult<AuthTokenBundle>> RefreshAsync(
         string refreshToken,
         string? ipAddress = null,
@@ -442,9 +478,10 @@ public sealed class AuthService : IAuthService
 
         var user = stored.User;
         var roles = await _store.GetRolesAsync(user, ct);
+        var roleIds = await _store.GetRoleIdsAsync(user, ct);
         var primaryRole = roles.FirstOrDefault() ?? "Buyer";
 
-        var (accessToken, accessExpiresAt) = _tokens.CreateAccessToken(user, roles.Count > 0 ? roles : new[] { primaryRole });
+        var (accessToken, accessExpiresAt) = _tokens.CreateAccessToken(user, roles, roleIds);
         var newRawRefresh = _tokens.CreateRefreshToken();
         var newHash = _tokens.HashRefreshToken(newRawRefresh);
         var refreshExpiresAt = DateTime.UtcNow.AddDays(_jwt.RefreshTokenDays);
@@ -464,7 +501,7 @@ public sealed class AuthService : IAuthService
         }, ct);
         await _store.SaveChangesAsync(ct);
 
-        var dto = new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, primaryRole);
+        var dto = new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, primaryRole, user.WhatsAppNumber, roleIds.ToArray(), roles.ToArray());
         return ServiceResult<AuthTokenBundle>.Ok(
             new AuthTokenBundle(accessToken, newRawRefresh, accessExpiresAt, refreshExpiresAt, dto),
             "Token refreshed.");
@@ -542,10 +579,10 @@ public sealed class AuthService : IAuthService
     private async Task<AuthTokenBundle> IssueTokensAsync(User user, string? ipAddress, CancellationToken ct)
     {
         var roles = await _store.GetRolesAsync(user, ct);
+        var roleIds = await _store.GetRoleIdsAsync(user, ct);
         var primaryRole = roles.FirstOrDefault() ?? "Buyer";
-        var effectiveRoles = roles.Count > 0 ? roles : new[] { primaryRole };
 
-        var (accessToken, accessExpiresAt) = _tokens.CreateAccessToken(user, effectiveRoles);
+        var (accessToken, accessExpiresAt) = _tokens.CreateAccessToken(user, roles, roleIds);
         var rawRefreshToken = _tokens.CreateRefreshToken();
         var refreshHash = _tokens.HashRefreshToken(rawRefreshToken);
         var refreshExpiresAt = DateTime.UtcNow.AddDays(_jwt.RefreshTokenDays);
@@ -559,7 +596,7 @@ public sealed class AuthService : IAuthService
         }, ct);
         await _store.SaveChangesAsync(ct);
 
-        var dto = new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, primaryRole);
+        var dto = new UserDto(user.Id, user.FullName, user.Email ?? string.Empty, user.PhoneNumber, primaryRole, user.WhatsAppNumber, roleIds.ToArray(), roles.ToArray());
         return new AuthTokenBundle(accessToken, rawRefreshToken, accessExpiresAt, refreshExpiresAt, dto);
     }
 

@@ -34,6 +34,7 @@ public sealed class PropertyQueryValidator : AbstractValidator<PropertyQuery>
         RuleFor(x => x.BuildingNumber).MaximumLength(64).When(x => x.BuildingNumber is not null);
         RuleFor(x => x.Village).MaximumLength(150).When(x => x.Village is not null);
         RuleFor(x => x.Zone).MaximumLength(150).When(x => x.Zone is not null);
+        RuleFor(x => x.Developer).MaximumLength(160).When(x => x.Developer is not null);
     }
 }
 

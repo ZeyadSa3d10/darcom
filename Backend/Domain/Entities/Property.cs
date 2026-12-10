@@ -44,6 +44,7 @@ public sealed class Property : EntityBase
     public double? Longitude { get; set; }
 
     public string? Developer { get; set; }
+    public string? FloorPlanImageUrl { get; set; }
     public int? OwnerId { get; set; }
     public int? AgentId { get; set; }
     public int? CreatedByUserId { get; set; }
@@ -61,6 +62,9 @@ public sealed class Property : EntityBase
     public DateTime? PublishAt { get; set; }
     public DateTime? ExpiresAt { get; set; }
 
+    /// <summary>Shared optimistic concurrency token advanced whenever rental availability changes.</summary>
+    public int RentalAvailabilityVersion { get; set; }
+
     public PropertyType PropertyType { get; set; } = null!;
     public Village Village { get; set; } = null!;
     public Zone? Zone { get; set; }
@@ -73,6 +77,7 @@ public sealed class Property : EntityBase
     public PropertyListingRequest? PropertyListingRequest { get; set; }
 
     public ICollection<PropertyImage> Images { get; set; } = new List<PropertyImage>();
+    public ICollection<PropertyAreaItem> AreaItems { get; set; } = new List<PropertyAreaItem>();
     public ICollection<PropertyVideo> Videos { get; set; } = new List<PropertyVideo>();
     public ICollection<PropertyDocument> Documents { get; set; } = new List<PropertyDocument>();
     public ICollection<PropertyFeature> Features { get; set; } = new List<PropertyFeature>();

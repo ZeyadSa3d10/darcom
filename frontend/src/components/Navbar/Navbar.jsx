@@ -4,17 +4,9 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { usePurpose } from '../../context/PurposeContext.jsx';
+import { locationService } from '../../services/locationService.js';
 import NavbarSearch from '../NavbarSearch/NavbarSearch.jsx';
 import './Navbar.css';
-
-const FEATURED_LOCATIONS = [
-  { id: 1, name: 'Marassi', nameAr: 'مراسي', slug: 'marassi', desc: 'Sidi Abdel Rahman · Marina & Golf', icon: 'bi-water' },
-  { id: 2, name: 'Hacienda Bay', nameAr: 'هاسيندا باي', slug: 'hacienda-bay', desc: 'Palm Hills · Golf & Lake', icon: 'bi-compass' },
-  { id: 3, name: 'Telal', nameAr: 'تلال الساحل', slug: 'telal', desc: 'Sidi Abdel Rahman · Pure Shoreline', icon: 'bi-umbrella' },
-  { id: 4, name: 'Amwaj', nameAr: 'أمواج', slug: 'amwaj', desc: 'Sidi Abdel Rahman · Vibrant Community', icon: 'bi-sun' },
-  { id: 5, name: 'Mountain View Ras El Hekma', nameAr: 'ماونتن فيو رأس الحكمة', slug: 'mountain-view-ras-el-hekma', desc: 'Ras El Hekma · Turquoise Bay', icon: 'bi-houses' },
-  { id: 6, name: 'Silversands', nameAr: 'سيلفرساندز', slug: 'silversands', desc: 'Sidi Heneish · Ultra-luxury Shore', icon: 'bi-building' },
-];
 
 const POPULAR_TYPES = [
   { name: 'Chalets', slug: 'chalet', icon: 'bi-house' },
@@ -25,9 +17,9 @@ const POPULAR_TYPES = [
 ];
 
 export default function Navbar({ transparent = false }) {
-  const { user, isAuthenticated, isAdmin, isBroker, logout } = useAuth();
+  const { user, isAuthenticated, isAdmin, logout } = useAuth();
   const { isRtl, toggleDir, toggleLang, lang, isSwitchingLang, t } = useSettings();
-  const { purpose, isRental, isSale, switchPurpose, setPurpose, purposeLabelAr, purposeLabelEn, otherPurposeLabelAr, otherPurposeLabelEn } = usePurpose();
+  const { purpose, isRental, isSale, switchPurpose, setPurpose, withPurposeUrl, purposeLabelAr, purposeLabelEn, otherPurposeLabelAr, otherPurposeLabelEn } = usePurpose();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -36,6 +28,13 @@ export default function Navbar({ transparent = false }) {
   const [exploreOpen, setExploreOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [villages, setVillages] = useState([]);
+
+  useEffect(() => {
+    locationService.getVillages().then((res) => {
+      if (Array.isArray(res?.data)) setVillages(res.data);
+    }).catch(() => {});
+  }, []);
 
   const exploreRef = useRef(null);
   const megaMenuRef = useRef(null);
@@ -185,19 +184,19 @@ export default function Navbar({ transparent = false }) {
                       {t('nav.topDestinations', 'Top Destinations')}
                     </h6>
                     <div className="mega-locations-grid">
-                      {FEATURED_LOCATIONS.map((loc) => (
+                      {villages.map((loc) => (
                         <Link
-                          key={loc.slug}
-                          to={`/properties?villageId=${loc.id}`}
+                          key={loc.id || loc.slug}
+                          to={withPurposeUrl('/properties', { villageId: loc.id })}
                           className="mega-location-card"
                           onClick={() => setExploreOpen(false)}
                         >
                           <div className="location-card-icon">
-                            <i className={`bi ${loc.icon}`}></i>
+                            <i className="bi bi-water"></i>
                           </div>
                           <div>
                             <strong>{isRtl ? (loc.nameAr || loc.name) : (loc.name || loc.nameAr)}</strong>
-                            <small>{loc.desc}</small>
+                            <small>{isRtl ? 'الساحل الشمالي' : 'North Coast'}</small>
                           </div>
                         </Link>
                       ))}
@@ -214,7 +213,7 @@ export default function Navbar({ transparent = false }) {
                       {POPULAR_TYPES.map((tItem) => (
                         <Link
                           key={tItem.slug}
-                          to={`/properties?type=${tItem.slug}`}
+                          to={withPurposeUrl('/properties', { type: tItem.slug })}
                           className="mega-type-item"
                           onClick={() => setExploreOpen(false)}
                         >
@@ -227,7 +226,7 @@ export default function Navbar({ transparent = false }) {
                     <div className="mega-action-box">
                       <p className="mb-2">{t('nav.exclusiveDeals', 'Looking for exclusive deals?')}</p>
                       <Link
-                        to="/properties"
+                        to={withPurposeUrl('/properties')}
                         className="btn btn-brand btn-sm w-100"
                         onClick={() => setExploreOpen(false)}
                       >
@@ -259,9 +258,6 @@ export default function Navbar({ transparent = false }) {
             </span>
           </button>
 
-          <NavLink to="/developers" className={({ isActive }) => `nav-link-btn d-none d-xl-inline-flex ${isActive ? 'active' : ''}`}>
-            {t('nav.developers', isRtl ? 'المطورون' : 'Developers')}
-          </NavLink>
 
           <NavLink to="/compare" className={({ isActive }) => `nav-link-btn d-none d-xl-inline-flex ${isActive ? 'active' : ''}`}>
             {t('nav.compare', isRtl ? 'المقارنة' : 'Compare')}
@@ -271,19 +267,6 @@ export default function Navbar({ transparent = false }) {
             {t('nav.contact', 'Contact')}
           </NavLink>
 
-          {isAdmin && (
-            <NavLink to="/admin" className={({ isActive }) => `admin-nav-link nav-link-btn ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-shield-lock-fill me-1"></i>
-              {t('nav.admin', 'Admin')}
-            </NavLink>
-          )}
-
-          {isBroker && (
-            <NavLink to="/broker/dashboard" className={({ isActive }) => `broker-nav-link nav-link-btn ${isActive ? 'active' : ''}`}>
-              <i className="bi bi-briefcase-fill me-1"></i>
-              {isRtl ? 'لوحة البروكر' : 'Broker Dashboard'}
-            </NavLink>
-          )}
 
           {/* Sell CTA button with glowing shimmer */}
           <Link to="/sell" className="btn-sell-cta" title={t('nav.sellProperty', 'Sell Property')}>
@@ -330,20 +313,12 @@ export default function Navbar({ transparent = false }) {
                     <div className="dropdown-meta">
                       <strong>{user?.fullName}</strong>
                       <small>{user?.email}</small>
-                      {isAdmin && <span className="admin-badge">{t('nav.admin', 'Admin')}</span>}
-                      {isBroker && <span className="broker-badge ms-1">{isRtl ? 'بروكر معتمد' : 'Broker'}</span>}
                     </div>
                   </div>
 
                   <div className="user-dropdown-divider"></div>
 
                   <nav className="user-dropdown-links">
-                    {isBroker && (
-                      <Link to="/broker/dashboard" className="broker-highlight" onClick={() => setUserMenuOpen(false)}>
-                        <i className="bi bi-briefcase-fill text-gold"></i>
-                        <span><strong>{isRtl ? 'لوحة تحكم البروكر' : 'Broker Dashboard'}</strong></span>
-                      </Link>
-                    )}
                     <Link to="/profile" onClick={() => setUserMenuOpen(false)}>
                       <i className="bi bi-person-gear"></i>
                       <span>{t('nav.myProfile', 'My Profile')}</span>
@@ -352,12 +327,6 @@ export default function Navbar({ transparent = false }) {
                       <i className="bi bi-heart"></i>
                       <span>{t('nav.favorites', 'Saved Properties')}</span>
                     </Link>
-                    {isAdmin && (
-                      <Link to="/admin" className="admin-highlight" onClick={() => setUserMenuOpen(false)}>
-                        <i className="bi bi-shield-check"></i>
-                        <span>{t('nav.adminDashboard', 'Admin Dashboard')}</span>
-                      </Link>
-                    )}
                   </nav>
 
                   <div className="user-dropdown-divider"></div>
@@ -510,7 +479,7 @@ export default function Navbar({ transparent = false }) {
 
             {/* Navigation Links */}
             <nav className="mobile-menu-links">
-              <Link to="/properties" className="mobile-nav-item" onClick={() => setOpen(false)}>
+              <Link to={withPurposeUrl('/properties')} className="mobile-nav-item" onClick={() => setOpen(false)}>
                 <i className="bi bi-grid-fill nav-icon"></i>
                 <span>{isRental ? (isRtl ? 'تصفح وحدات الإيجار' : 'Browse Rental Units') : (isRtl ? 'تصفح عقارات الشراء' : 'Browse Properties for Sale')}</span>
                 <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'} ms-auto arrow-icon`}></i>
@@ -527,11 +496,6 @@ export default function Navbar({ transparent = false }) {
                 <span>{isRtl ? otherPurposeLabelAr : otherPurposeLabelEn}</span>
                 <span className="mobile-mode-badge ms-auto">{isRtl ? purposeLabelAr : purposeLabelEn}</span>
               </button>
-              <Link to="/developers" className="mobile-nav-item" onClick={() => setOpen(false)}>
-                <i className="bi bi-patch-check-fill nav-icon"></i>
-                <span>{t('nav.developers', isRtl ? 'كبار المطورين' : 'Premier Developers')}</span>
-                <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'} ms-auto arrow-icon`}></i>
-              </Link>
               <Link to="/compare" className="mobile-nav-item" onClick={() => setOpen(false)}>
                 <i className="bi bi-arrow-left-right nav-icon"></i>
                 <span>{t('nav.compare', isRtl ? 'مقارنة الوحدات' : 'Compare Properties')}</span>
@@ -542,34 +506,20 @@ export default function Navbar({ transparent = false }) {
                 <span>{t('nav.contact', 'Contact Us')}</span>
                 <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'} ms-auto arrow-icon`}></i>
               </Link>
-              {isAdmin && (
-                <Link to="/admin" className="mobile-nav-item admin-item" onClick={() => setOpen(false)}>
-                  <i className="bi bi-shield-lock-fill nav-icon"></i>
-                  <span>{t('nav.adminDashboard', 'Admin Dashboard')}</span>
-                  <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'} ms-auto arrow-icon`}></i>
-                </Link>
-              )}
-              {isBroker && (
-                <Link to="/broker/dashboard" className="mobile-nav-item broker-item" onClick={() => setOpen(false)}>
-                  <i className="bi bi-briefcase-fill nav-icon text-gold"></i>
-                  <span><strong>{isRtl ? 'لوحة تحكم البروكر' : 'Broker Dashboard'}</strong></span>
-                  <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'} ms-auto arrow-icon`}></i>
-                </Link>
-              )}
             </nav>
 
             {/* Coastal Destinations Chips */}
             <div className="mobile-destinations-wrap">
               <span className="destinations-title">{t('nav.popularDestinations', 'Popular Destinations')}</span>
               <div className="destinations-chips">
-                {FEATURED_LOCATIONS.map((loc) => (
+                {villages.map((loc) => (
                   <Link
-                    key={loc.slug}
-                    to={`/properties?villageId=${loc.id}`}
+                    key={loc.id || loc.slug}
+                    to={withPurposeUrl('/properties', { villageId: loc.id })}
                     className="destination-pill"
                     onClick={() => setOpen(false)}
                   >
-                    <i className={`bi ${loc.icon} me-1`}></i>
+                    <i className="bi bi-water me-1"></i>
                     <span>{isRtl ? (loc.nameAr || loc.name) : (loc.name || loc.nameAr)}</span>
                   </Link>
                 ))}
@@ -588,11 +538,6 @@ export default function Navbar({ transparent = false }) {
                     </div>
                   </div>
                   <div className="mobile-auth-buttons">
-                    {isBroker && (
-                      <Link to="/broker/dashboard" className="btn btn-brand btn-sm" onClick={() => setOpen(false)}>
-                        <i className="bi bi-briefcase me-1"></i> {isRtl ? 'لوحة البروكر' : 'Broker'}
-                      </Link>
-                    )}
                     <Link to="/profile" className="btn btn-outline-secondary btn-sm" onClick={() => setOpen(false)}>
                       <i className="bi bi-person me-1"></i> {t('nav.myProfile', 'Profile')}
                     </Link>

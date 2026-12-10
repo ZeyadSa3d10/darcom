@@ -19,8 +19,7 @@
   background: var(--neutral-900);
 }
 
-.gallery-main img,
-.gallery-main video {
+.gallery-main img {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
@@ -188,16 +187,6 @@
   display: block;
 }
 
-.thumb-video {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  inline-size: 100%;
-  block-size: 100%;
-  background: var(--brand-900);
-  color: #fff;
-  font-size: 1.6rem;
-}
 
 /* Luxury Lightbox Modal */
 .lightbox-backdrop {
@@ -227,8 +216,7 @@
   align-items: center;
 }
 
-.lb-stage img,
-.lb-stage video {
+.lb-stage img {
   max-inline-size: 100%;
   max-block-size: 82vh;
   display: block;

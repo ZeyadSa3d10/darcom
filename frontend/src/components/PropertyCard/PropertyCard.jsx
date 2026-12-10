@@ -4,17 +4,17 @@ import { useCompare } from '../../context/CompareContext.jsx';
 import FavoriteButton from '../FavoriteButton/FavoriteButton.jsx';
 import './PropertyCard.css';
 
-// Self-hosted launch placeholders (public/images/*.svg).
+// Self-hosted North Coast placeholder images (public/images/*.svg).
 const REAL_ESTATE_CURATED_IMAGES = {
-  penthouse: '/images/hero-cairo.svg',
+  penthouse: '/images/hero-sahel.svg',
   villa: '/images/hero-sahel.svg',
-  chalet: '/images/hero-sokhna.svg',
-  apartment: '/images/hero-cairo.svg',
-  duplex: '/images/hero-gouna.svg',
-  townhouse: '/images/hero-cairo.svg',
-  studio: '/images/hero-gouna.svg',
+  chalet: '/images/hero-sahel.svg',
+  apartment: '/images/hero-sahel.svg',
+  duplex: '/images/hero-sahel.svg',
+  townhouse: '/images/hero-sahel.svg',
+  studio: '/images/hero-sahel.svg',
   'twin-house': '/images/hero-sahel.svg',
-  'standalone-villa': '/images/hero-gouna.svg',
+  'standalone-villa': '/images/hero-sahel.svg',
 };
 
 function formatPriceAmount(price) {

@@ -40,6 +40,9 @@ public sealed record PropertyAmenityDto(int Id, string Name, string? Icon);
 
 public sealed record PropertyFeatureDto(string Title, string? Value);
 
+public sealed record PropertyAreaItemDto(int Id, string RoomName, decimal? Width, decimal? Length, decimal Area, int SortOrder);
+public sealed record PropertyAreaItemInputDto(string RoomName, decimal? Width, decimal? Length, decimal? Area, int SortOrder = 0);
+
 public sealed record PropertyAgentDto(int Id, string Name, string? Title, string? Agency, string? Phone, string? Email, string? PhotoUrl, bool IsVerified);
 
 public sealed record PropertyDetailsDto(
@@ -98,7 +101,11 @@ public sealed record PropertyDetailsDto(
     string? OwnerPhone = null,
     string? OwnerType = null,
     DateTime? PublishAt = null,
-    DateTime? ExpiresAt = null);
+    DateTime? ExpiresAt = null,
+    string? OwnerWhatsAppNumber = null,
+    string? OwnerEmail = null,
+    string? FloorPlanImageUrl = null,
+    List<PropertyAreaItemDto>? AreaItems = null);
 
 /// <summary>All listing filters from website.md #10 + North Coast Village/Zone/BuildingNumber.</summary>
 public sealed class PropertyQuery
@@ -111,6 +118,7 @@ public sealed class PropertyQuery
     public int? VillageId { get; set; }
     public string? Zone { get; set; }
     public int? ZoneId { get; set; }
+    public string? Developer { get; set; }
     public string? BuildingNumber { get; set; }
     public decimal? MinPrice { get; set; }
     public decimal? MaxPrice { get; set; }
@@ -138,6 +146,10 @@ public sealed class PropertyQuery
     public string? Sort { get; set; }
     public int Page { get; set; } = 1;
     public int PageSize { get; set; } = 12;
+    /// <summary>Admin alternative search only: omit the original requested chalet.</summary>
+    public int? ExcludePropertyId { get; set; }
+    /// <summary>When true, Bedrooms is an exact match instead of a minimum.</summary>
+    public bool ExactBedrooms { get; set; }
 }
 
 public sealed class CreatePropertyRequest
@@ -171,6 +183,7 @@ public sealed class CreatePropertyRequest
     public string? Address { get; set; }
     public string? Developer { get; set; }
     public int? OwnerId { get; set; }
+    public List<PropertyAreaItemInputDto>? AreaItems { get; set; }
     public int? PropertyListingRequestId { get; set; }
     public string? OwnerName { get; set; }
     public string? OwnerPhone { get; set; }
@@ -209,6 +222,7 @@ public sealed class UpdatePropertyRequest
     public string? Address { get; set; }
     public string? Developer { get; set; }
     public int? OwnerId { get; set; }
+    public List<PropertyAreaItemInputDto>? AreaItems { get; set; }
 
     /// <summary>Admin-only. Writers may only use Draft / PendingReview.</summary>
     public string? Status { get; set; }

@@ -11,16 +11,13 @@ import PropertyLocation from '../../components/PropertyLocation/PropertyLocation
 import AgentCard from '../../components/AgentCard/AgentCard.jsx';
 import InquiryForm from '../../components/InquiryForm/InquiryForm.jsx';
 import PropertyCard from '../../components/PropertyCard/PropertyCard.jsx';
-import PropertyFloorPlan from '../../components/PropertyFloorPlan/PropertyFloorPlan.jsx';
+import PropertyPlanSection from '../../components/PropertyPlanSection/PropertyPlanSection.jsx';
 import { SkeletonGallery, SkeletonDetails } from '../../components/LoadingSkeleton/LoadingSkeleton.jsx';
 import ErrorState from '../../components/ErrorState/ErrorState.jsx';
 import { useSeo, propertyJsonLd } from '../../hooks/useSeo.js';
 import { useRevealScope } from '../../hooks/useRevealScope.js';
 import { propertyService } from '../../services/propertyService.js';
-import { useAuth } from '../../context/AuthContext.jsx';
 import { usePurpose } from '../../context/PurposeContext.jsx';
-import RentalCalendar from '../../components/RentalCalendar/RentalCalendar.jsx';
-import BrokerDirectRequestModal from './components/BrokerDirectRequestModal.jsx';
 import './PropertyDetails.css';
 
 function toWhatsAppUrl(phone, title, ref) {
@@ -35,12 +32,9 @@ function toWhatsAppUrl(phone, title, ref) {
 export default function PropertyDetails() {
   const { slug } = useParams();
   const { t, isRtl } = useSettings();
-  const { isBroker } = useAuth();
   const { purpose: currentPurpose, setPurpose } = usePurpose();
   const [property, setProperty] = useState(null);
   const [related, setRelated] = useState([]);
-  const [rentalPeriods, setRentalPeriods] = useState([]);
-  const [showBrokerModal, setShowBrokerModal] = useState(false);
   const scopeRef = useRevealScope(
     ':scope .details-main > *, :scope .details-aside > *, :scope .related-section',
     [property?.id]
@@ -60,15 +54,6 @@ export default function PropertyDetails() {
       const propPurpose = (data.purpose || '').toLowerCase();
       if ((propPurpose === 'rent' || propPurpose === 'sale') && propPurpose !== currentPurpose) {
         setPurpose(propPurpose);
-      }
-
-      if (propPurpose === 'rent') {
-        try {
-          const pRes = await propertyService.rentalPeriods(data.id);
-          setRentalPeriods(pRes.data ?? []);
-        } catch {
-          setRentalPeriods([]);
-        }
       }
 
       try {
@@ -178,7 +163,6 @@ export default function PropertyDetails() {
         <div className="details-main">
           <PropertyGallery
             images={property.images}
-            videos={property.videos}
             title={property.title}
             propertyType={property.propertyType}
           />
@@ -186,20 +170,7 @@ export default function PropertyDetails() {
           <PropertyStats property={property} />
           <PropertyDescription property={property} />
           <PropertyAmenities property={property} />
-          <PropertyFloorPlan property={property} />
-
-          {purpose === 'rent' && (
-            <div className="mb-4">
-              <h3 className="fs-5 fw-bold mb-2">
-                <i className="bi bi-calendar2-range me-2 text-gold"></i>
-                {isRtl ? 'تقويم الإتاحة وفترات الحجز' : 'Rental Availability Calendar'}
-              </h3>
-              <p className="text-muted small mb-3">
-                {isRtl ? 'التواريخ المحددة بالأحمر محجوزة، بينما التواريخ بالأخضر متاحة للحجز الفوري.' : 'Dates marked in red are booked. Green dates are available for immediate reservation.'}
-              </p>
-              <RentalCalendar periods={rentalPeriods} />
-            </div>
-          )}
+          <PropertyPlanSection property={property} />
 
           <PropertyLocation property={property} />
         </div>
@@ -220,22 +191,6 @@ export default function PropertyDetails() {
               {locked ? (
                 <button type="button" className="btn btn-secondary w-100" disabled>
                   {property.status}
-                </button>
-              ) : isBroker ? (
-                <button
-                  type="button"
-                  onClick={() => setShowBrokerModal(true)}
-                  className="btn-luxury-reserve"
-                  style={{ width: '100%', border: 'none', cursor: 'pointer' }}
-                >
-                  <span className="btn-reserve-shimmer"></span>
-                  <span>
-                    <i className="bi bi-briefcase-fill me-2"></i>
-                    {purpose === 'rent'
-                      ? (isRtl ? 'طلب إيجار الشاليه (وسيط)' : 'Request Rental (Broker)')
-                      : (isRtl ? 'طلب شراء الشاليه (وسيط)' : 'Request Purchase (Broker)')}
-                  </span>
-                  <i className={`bi ${isRtl ? 'bi-arrow-left' : 'bi-arrow-right'} ms-2`}></i>
                 </button>
               ) : (
                 <Link to={`/checkout/${property.slug}`} className="btn-luxury-reserve">
@@ -356,16 +311,6 @@ export default function PropertyDetails() {
 
           {locked ? (
             <span className="mobile-locked-badge">{property.status}</span>
-          ) : isBroker ? (
-            <button
-              type="button"
-              onClick={() => setShowBrokerModal(true)}
-              className="btn-mobile-reserve"
-              style={{ border: 'none' }}
-            >
-              <i className="bi bi-briefcase-fill me-1"></i>
-              <span>{purpose === 'rent' ? (isRtl ? 'طلب إيجار' : 'Request Rent') : (isRtl ? 'طلب شراء' : 'Request Buy')}</span>
-            </button>
           ) : (
             <Link to={`/checkout/${property.slug}`} className="btn-mobile-reserve">
               <span>{purpose === 'rent' ? t('purposes.rent', 'Rent') : t('detailsPage.buyNow', 'Buy Now')}</span>
@@ -375,11 +320,6 @@ export default function PropertyDetails() {
         </div>
       </div>
 
-      <BrokerDirectRequestModal
-        show={showBrokerModal}
-        onClose={() => setShowBrokerModal(false)}
-        property={property}
-      />
     </main>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import FormField from '../../../components/FormField/FormField.jsx';
 import { locationService } from '../../../services/locationService.js';
 import { adminService } from '../../../services/adminService.js';
+import { useSettings } from '../../../context/SettingsContext.jsx';
 
 const PURPOSES = ['Sale', 'Rent', 'Investment'];
 const FURNISHED = ['Fully Furnished', 'Semi Furnished', 'Unfurnished'];
@@ -43,6 +44,8 @@ const BLANK = {
   ownerName: '',
   ownerPhone: '',
   ownerId: '',
+  floorPlanImageUrl: '',
+  areaItems: [],
 };
 
 const numOrNull = (v) => (v === '' || v == null ? null : Number(v));
@@ -50,6 +53,16 @@ const strOrNull = (v) => {
   const s = (v ?? '').toString().trim();
   return s ? s : null;
 };
+
+function ImagePreview({ file }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    const objectUrl = URL.createObjectURL(file);
+    setUrl(objectUrl);
+    return () => URL.revokeObjectURL(objectUrl);
+  }, [file]);
+  return <img src={url} alt={file.name} style={{ width: '100%', height: 82, objectFit: 'cover' }} />;
+}
 
 function fromDetails(d, types, locations, villages) {
   if (!d) return { ...BLANK };
@@ -103,6 +116,8 @@ function fromDetails(d, types, locations, villages) {
     ownerName: d.ownerName ?? '',
     ownerPhone: d.ownerPhone ?? '',
     ownerId: d.ownerId ? String(d.ownerId) : '',
+    floorPlanImageUrl: d.floorPlanImageUrl ?? '',
+    areaItems: d.areaItems ?? [],
   };
 }
 
@@ -111,13 +126,22 @@ export default function AdminPropertyForm({
   submitLabel = 'Save',
   saving = false,
   serverErrors = {},
+  mediaProgress = {},
   onSubmit,
   idPrefix = 'apf',
 }) {
+  const { isRtl } = useSettings();
   const [types, setTypes] = useState([]);
   const [locations, setLocations] = useState([]);
   const [villages, setVillages] = useState([]);
   const [users, setUsers] = useState([]);
+  const [ownerSearch, setOwnerSearch] = useState('');
+  const [mediaFiles, setMediaFiles] = useState([]);
+  const [floorPlanFile, setFloorPlanFile] = useState(null);
+  const [floorPlanError, setFloorPlanError] = useState('');
+  const [removeFloorPlan, setRemoveFloorPlan] = useState(false);
+  const [areaRows, setAreaRows] = useState(initial?.areaItems ?? []);
+  const [mediaError, setMediaError] = useState('');
   const [ownerMode, setOwnerMode] = useState('independent'); // 'registered' | 'independent'
   const [form, setForm] = useState({ ...BLANK });
   const [primed, setPrimed] = useState(false);
@@ -127,14 +151,26 @@ export default function AdminPropertyForm({
     locationService.getPropertyTypes().then((r) => setTypes(r.data ?? [])).catch(() => setTypes([]));
     locationService.getLocations().then((r) => setLocations(r.data ?? [])).catch(() => setLocations([]));
     locationService.getVillages().then((r) => setVillages(r.data ?? [])).catch(() => setVillages([]));
-    adminService.users({ page: 1, pageSize: 100 }).then((r) => setUsers(r.data?.data ?? [])).catch(() => setUsers([]));
+    adminService.users({ page: 1, pageSize: 20 }).then((r) => setUsers(r.data?.data ?? [])).catch(() => setUsers([]));
   }, []);
+
+  useEffect(() => {
+    if (ownerMode !== 'registered') return undefined;
+    const timer = setTimeout(() => {
+      adminService.users({ search: ownerSearch.trim() || undefined, page: 1, pageSize: 20 })
+        .then((r) => setUsers(r.data?.data ?? []))
+        .catch(() => setUsers([]));
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [ownerSearch, ownerMode]);
 
   useEffect(() => {
     if (!initial || primed) return;
     if (!types.length || !villages.length) return;
     const details = fromDetails(initial, types, locations, villages);
     setForm(details);
+    setAreaRows(details.areaItems ?? []);
+    setOwnerSearch(initial?.ownerName || '');
     if (details.ownerId) {
       setOwnerMode('registered');
     } else {
@@ -149,6 +185,24 @@ export default function AdminPropertyForm({
   }, [form.villageId, villages]);
 
   const availableZones = selectedVillage?.zones ?? [];
+  const updateAreaRow = (index, key, value) => setAreaRows((rows) => rows.map((row, rowIndex) =>
+    rowIndex === index ? { ...row, [key]: value === '' ? null : value } : row));
+
+  const addMediaFiles = (fileList) => {
+    setMediaError('');
+    const accepted = [];
+    for (const file of Array.from(fileList || [])) {
+      const extension = file.name.split('.').pop()?.toLowerCase();
+      const kind = ['jpg', 'jpeg', 'png', 'webp'].includes(extension) ? 'image' : null;
+      const maxBytes = 15 * 1024 * 1024;
+      if (!kind || file.size <= 0 || file.size > maxBytes) {
+        setMediaError('Use JPG, PNG, or WebP images up to 15 MB each.');
+        continue;
+      }
+      accepted.push({ file, kind });
+    }
+    setMediaFiles((files) => [...files, ...accepted]);
+  };
 
   const set = (key) => (e) => {
     const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
@@ -189,6 +243,22 @@ export default function AdminPropertyForm({
         cErrs.ownerPhone = 'Owner phone is mandatory for independent properties.';
       }
     }
+
+    if (areaRows.length > 100) cErrs.areaItems = 'Area table cannot contain more than 100 rows.';
+    for (const row of areaRows) {
+      const width = numOrNull(row.width);
+      const length = numOrNull(row.length);
+      const area = numOrNull(row.area);
+      if (!row.roomName?.trim() || row.roomName.trim().length > 120
+        || (width != null && width <= 0) || (length != null && length <= 0)
+        || (area != null && area <= 0)
+        || ((width == null) !== (length == null) && area == null)
+        || (width == null && length == null && area == null)) {
+        cErrs.areaItems = 'Each row needs a room name and positive dimensions or an area.';
+        break;
+      }
+    }
+    if (floorPlanError) cErrs.floorPlan = floorPlanError;
 
     if (Object.keys(cErrs).length > 0) {
       setClientErrors(cErrs);
@@ -233,6 +303,16 @@ export default function AdminPropertyForm({
       ownerId: finalOwnerId,
       ownerName: finalOwnerName,
       ownerPhone: finalOwnerPhone,
+      areaItems: areaRows.map((row, index) => ({
+        roomName: row.roomName ?? '',
+        width: numOrNull(row.width),
+        length: numOrNull(row.length),
+        area: numOrNull(row.area),
+        sortOrder: index,
+      })),
+      floorPlanFile,
+      removeFloorPlan,
+      mediaFiles,
     });
   };
 
@@ -444,6 +524,10 @@ export default function AdminPropertyForm({
 
       {ownerMode === 'registered' ? (
         <div className="apf-grid-2">
+            <FormField id={id('ownerSearch')} label="Search registered users">
+              <input id={id('ownerSearch')} className="form-control" value={ownerSearch}
+                onChange={(e) => setOwnerSearch(e.target.value)} placeholder="Search name, email, or phone" />
+            </FormField>
           <FormField id={id('ownerId')} label="Select Registered User" error={errors.ownerId}>
             <select
               id={id('ownerId')}
@@ -452,7 +536,10 @@ export default function AdminPropertyForm({
               onChange={set('ownerId')}
             >
               <option value="">Select User…</option>
-              {users.map((u) => (
+                {form.ownerId && !users.some((u) => String(u.id) === String(form.ownerId)) && (
+                  <option value={form.ownerId}>User #{form.ownerId} (search to load profile)</option>
+                )}
+                {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.fullName} ({u.email}) {u.phoneNumber ? `· ${u.phoneNumber}` : ''}
                 </option>
@@ -488,6 +575,86 @@ export default function AdminPropertyForm({
           </FormField>
         </div>
       )}
+
+      {idPrefix === 'cplr' && (
+          <section className="mt-4 border rounded p-3" onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); addMediaFiles(e.dataTransfer.files); }}>
+          <h6 className="apf-section">Property media</h6>
+          <p className="small text-muted">Images: JPG, PNG, or WebP up to 15 MB each.</p>
+          <div className="row g-3">
+            <div className="col-md-6">
+              <label className="form-label" htmlFor={id('images')}>Images</label>
+              <input id={id('images')} className="form-control" type="file" accept="image/jpeg,image/png,image/webp" multiple
+                onChange={(e) => { addMediaFiles(e.target.files); e.target.value = ''; }} />
+            </div>
+            {mediaError && <div className="alert alert-warning py-2 mt-3 mb-0" role="alert">{mediaError}</div>}
+          </div>
+          {mediaFiles.length > 0 && <div className="d-flex flex-wrap gap-2 mt-3">
+            {mediaFiles.map(({ file, kind }, index) => <div className="border rounded p-2" key={`${file.name}-${index}`} style={{ width: 150 }}>
+                <ImagePreview file={file} />
+                <div className="small text-truncate mt-1" title={file.name}>{file.name}</div>
+                {mediaProgress[`${kind}:${file.name}:${file.size}:${file.lastModified}`] != null && (
+                  <div className="progress mt-1" role="progressbar" aria-valuenow={mediaProgress[`${kind}:${file.name}:${file.size}:${file.lastModified}`]} aria-valuemin="0" aria-valuemax="100">
+                    <div className="progress-bar" style={{ width: `${mediaProgress[`${kind}:${file.name}:${file.size}:${file.lastModified}`]}%` }} />
+                  </div>
+                )}
+              <button type="button" className="btn btn-sm btn-link text-danger p-0" disabled={saving}
+                onClick={() => setMediaFiles((files) => files.filter((_, i) => i !== index))}>Remove</button>
+            </div>)}
+          </div>}
+        </section>
+      )}
+
+      <section className="mt-4 border rounded p-3">
+        <h6 className="apf-section">{isRtl ? 'المسقط الرأسي' : 'Floor Plan'}</h6>
+        <p className="small text-muted">{isRtl ? 'ارفع صورة JPG أو PNG أو WebP خاصة بهذا العقار، بحد أقصى 15 ميجابايت.' : 'Upload a property-specific JPG, PNG, or WebP image, up to 15 MB.'}</p>
+        <input type="file" className="form-control" accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => {
+            const file = e.target.files?.[0] ?? null;
+            const validType = file && ['image/jpeg', 'image/png', 'image/webp'].includes(file.type);
+            if (file && (!validType || file.size <= 0 || file.size > 15 * 1024 * 1024)) {
+              setFloorPlanError('Choose a JPG, PNG, or WebP image up to 15 MB.');
+              setFloorPlanFile(null);
+            } else {
+              setFloorPlanError('');
+              setFloorPlanFile(file);
+              setRemoveFloorPlan(false);
+            }
+            e.target.value = '';
+          }} />
+        {errors.floorPlan && <div className="text-danger small mt-1">{errors.floorPlan}</div>}
+        {floorPlanFile && <div className="mt-3" style={{ maxWidth: 360 }}>
+          <ImagePreview file={floorPlanFile} />
+          <div className="small text-truncate mt-1">{floorPlanFile.name}</div>
+          <button type="button" className="btn btn-sm btn-link text-danger p-0" onClick={() => setFloorPlanFile(null)}>{isRtl ? 'إزالة الصورة المختارة' : 'Remove selected image'}</button>
+        </div>}
+        {!floorPlanFile && form.floorPlanImageUrl && !removeFloorPlan && <div className="mt-3 d-flex align-items-start gap-3">
+          <img src={form.floorPlanImageUrl} alt="Current floor plan" style={{ width: 180, maxHeight: 140, objectFit: 'contain', background: '#102a33' }} />
+          <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => setRemoveFloorPlan(true)}>{isRtl ? 'إزالة المسقط الحالي' : 'Remove current floor plan'}</button>
+        </div>}
+        {removeFloorPlan && <p className="small text-warning mt-2 mb-0">{isRtl ? 'سيتم إلغاء ربط المسقط بهذا العقار عند الحفظ، مع الاحتفاظ بالملف المخزن.' : 'The floor plan will be removed from this property when saved. Its stored file will be retained.'}</p>}
+      </section>
+
+      <section className="mt-4 border rounded p-3">
+        <div className="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <div><h6 className="apf-section mb-1">{isRtl ? 'جدول المساحات التفصيلي' : 'Detailed Area Table'}</h6><p className="small text-muted mb-0">{isRtl ? 'أدخل الأبعاد بالمتر. تُحسب المساحة عند تركها فارغة اعتماداً على العرض × الطول، وتُحفظ المساحة المدخلة يدوياً كما هي.' : 'Enter dimensions in meters. A blank area is calculated from width × length; an entered area is preserved as the official value.'}</p></div>
+          <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => setAreaRows((rows) => [...rows, { roomName: '', width: null, length: null, area: null }])}>{isRtl ? 'إضافة صف' : 'Add row'}</button>
+        </div>
+        {areaRows.length === 0 ? <p className="small text-muted mt-3 mb-0">{isRtl ? 'لم تتم إضافة مساحات بعد.' : 'No area rows added.'}</p> : <div className="table-responsive mt-3">
+          <table className="table table-sm align-middle">
+            <thead><tr><th>{isRtl ? 'اسم الغرفة / المساحة' : 'Room / area'}</th><th>{isRtl ? 'العرض (م)' : 'Width (m)'}</th><th>{isRtl ? 'الطول (م)' : 'Length (m)'}</th><th>{isRtl ? 'المساحة الرسمية (م²)' : 'Official area (m²)'}</th><th /></tr></thead>
+            <tbody>{areaRows.map((row, index) => <tr key={row.id ?? `area-${index}`}>
+              <td><input className="form-control form-control-sm" maxLength={120} value={row.roomName ?? ''} onChange={(e) => updateAreaRow(index, 'roomName', e.target.value)} aria-label="Room name" /></td>
+              <td><input type="number" min="0.01" step="0.01" className="form-control form-control-sm" value={row.width ?? ''} onChange={(e) => updateAreaRow(index, 'width', e.target.value)} aria-label="Width in meters" /></td>
+              <td><input type="number" min="0.01" step="0.01" className="form-control form-control-sm" value={row.length ?? ''} onChange={(e) => updateAreaRow(index, 'length', e.target.value)} aria-label="Length in meters" /></td>
+              <td><input type="number" min="0.01" step="0.01" className="form-control form-control-sm" value={row.area ?? ''} onChange={(e) => updateAreaRow(index, 'area', e.target.value)} aria-label="Official area in square meters" />
+                {!row.area && Number(row.width) > 0 && Number(row.length) > 0 && <small className="text-muted">Calculated: {(Number(row.width) * Number(row.length)).toFixed(2)} m²</small>}</td>
+              <td><button type="button" className="btn btn-sm btn-outline-danger" aria-label="Remove area row" onClick={() => setAreaRows((rows) => rows.filter((_, rowIndex) => rowIndex !== index))}><i className="bi bi-trash" /></button></td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+        {errors.areaItems && <div className="text-danger small mt-2" role="alert">{errors.areaItems}</div>}
+      </section>
 
       <div className="apf-actions">
         <button type="submit" className="btn btn-brand" disabled={saving}>

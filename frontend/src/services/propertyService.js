@@ -19,13 +19,14 @@ export const propertyService = {
 
   // Owner-managed media (PHASE-04). Uploads use multipart; URL attaches use JSON.
   media: (propertyId) => api.get(`/properties/${propertyId}/media`).then((r) => r.data),
-  uploadMedia: (propertyId, kind, file, altText) => {
+  uploadMedia: (propertyId, kind, file, altText, onUploadProgress) => {
     const form = new FormData();
     form.append('file', file);
     if (altText) form.append('altText', altText);
     return api
       .post(`/properties/${propertyId}/media/${kind}`, form, {
         timeout: 120000,
+        onUploadProgress,
       })
       .then((r) => r.data);
   },
@@ -35,6 +36,12 @@ export const propertyService = {
     api.delete(`/properties/${propertyId}/media/${kind}/${mediaId}`).then((r) => r.data),
   setPrimaryMedia: (propertyId, mediaId) =>
     api.put(`/properties/${propertyId}/media/image/${mediaId}/primary`).then((r) => r.data),
+  uploadFloorPlan: (propertyId, file) => {
+    const form = new FormData();
+    form.append('file', file);
+    return api.post(`/properties/${propertyId}/floor-plan`, form, { timeout: 120000 }).then((r) => r.data);
+  },
+  removeFloorPlan: (propertyId) => api.delete(`/properties/${propertyId}/floor-plan`).then((r) => r.data),
   rentalPeriods: (propertyId) =>
     api.get(`/properties/${propertyId}/rental-periods`).then((r) => r.data),
 };

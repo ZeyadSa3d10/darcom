@@ -46,6 +46,18 @@ api.interceptors.request.use((config) => {
 // Single-flight refresh promise prevents concurrent token rotation races.
 let refreshPromise = null;
 
+export async function checkAuthSession() {
+  try {
+    const res = await axios.get(`${api.defaults.baseURL}/auth/session`, {
+      timeout: 5000,
+      withCredentials: true,
+    });
+    return Boolean(res.data?.data?.hasSession);
+  } catch {
+    return false;
+  }
+}
+
 export async function refreshAccessToken() {
   if (!refreshPromise) {
     refreshPromise = axios
@@ -83,8 +95,10 @@ api.interceptors.response.use(
 
     const isAuthEndpoint =
       url.includes('/auth/login') ||
+      url.includes('/auth/admin/login') ||
       url.includes('/auth/register') ||
       url.includes('/auth/refresh') ||
+      url.includes('/auth/session') ||
       url.includes('/auth/email-otp') ||
       url.includes('/auth/google');
 

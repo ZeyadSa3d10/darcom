@@ -8,7 +8,8 @@ namespace Application.Services;
 public interface IAdminService
 {
     Task<ServiceResult<DashboardDto>> GetDashboardAsync(CancellationToken ct = default);
-    Task<ServiceResult<PagedResult<AdminUserDto>>> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default);
+    Task<ServiceResult<PagedResult<AdminUserDto>>> GetUsersAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default);
+    Task<ServiceResult<List<string>>> GetRolesAsync(CancellationToken ct = default);
     Task<ServiceResult<AdminUserDto>> SetUserRoleAsync(int adminId, int userId, string roleName, string? ipAddress, CancellationToken ct = default);
     Task<ServiceResult<List<AdminAgentDto>>> GetAgentsAsync(CancellationToken ct = default);
     Task<ServiceResult<PagedResult<AdminReviewDto>>> GetReviewsAsync(bool? approved, int page, int pageSize, CancellationToken ct = default);
@@ -39,7 +40,7 @@ public interface IAdminService
 
 public sealed class AdminService : IAdminService
 {
-    private static readonly string[] Roles = { "Admin", "Agent", "Seller", "Buyer", "Broker" };
+    private static readonly string[] Roles = { "Admin", "Agent", "Seller", "Buyer" };
 
     private readonly IAdminStore _store;
     private readonly IEngagementStore _engagement;
@@ -55,9 +56,12 @@ public sealed class AdminService : IAdminService
     public async Task<ServiceResult<DashboardDto>> GetDashboardAsync(CancellationToken ct = default)
         => ServiceResult<DashboardDto>.Ok(await _store.GetDashboardAsync(ct));
 
-    public async Task<ServiceResult<PagedResult<AdminUserDto>>> GetUsersAsync(string? search, int page, int pageSize, CancellationToken ct = default)
+    public async Task<ServiceResult<PagedResult<AdminUserDto>>> GetUsersAsync(string? search, string? role, int page, int pageSize, CancellationToken ct = default)
         => ServiceResult<PagedResult<AdminUserDto>>.Ok(
-            await _store.GetUsersAsync(search?.Trim(), Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct));
+            await _store.GetUsersAsync(search?.Trim(), role?.Trim(), Math.Max(1, page), Math.Clamp(pageSize, 1, 100), ct));
+
+    public async Task<ServiceResult<List<string>>> GetRolesAsync(CancellationToken ct = default)
+        => ServiceResult<List<string>>.Ok(await _store.GetRolesAsync(ct));
 
     public async Task<ServiceResult<AdminUserDto>> SetUserRoleAsync(int adminId, int userId, string roleName, string? ipAddress, CancellationToken ct = default)
     {

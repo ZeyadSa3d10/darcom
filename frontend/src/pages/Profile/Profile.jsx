@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Breadcrumbs from '../../components/Breadcrumbs/Breadcrumbs.jsx';
 import FormField, { mapFieldErrors } from '../../components/FormField/FormField.jsx';
 import EmptyState from '../../components/EmptyState/EmptyState.jsx';
+import ErrorState from '../../components/ErrorState/ErrorState.jsx';
 import LoadingSkeleton from '../../components/LoadingSkeleton/LoadingSkeleton.jsx';
 import { useToast } from '../../components/Toast/Toast.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -40,6 +41,7 @@ export default function Profile() {
   const [profile, setProfile] = useState({
     fullName: user?.fullName || '',
     phoneNumber: user?.phoneNumber || '',
+    whatsAppNumber: user?.whatsAppNumber || '',
   });
   const [profileErrors, setProfileErrors] = useState({});
   const [saving, setSaving] = useState(false);
@@ -49,6 +51,7 @@ export default function Profile() {
       setProfile({
         fullName: user.fullName || '',
         phoneNumber: user.phoneNumber || '',
+        whatsAppNumber: user.whatsAppNumber || '',
       });
     }
   }, [user]);
@@ -64,8 +67,10 @@ export default function Profile() {
   // Requests
   const [purchases, setPurchases] = useState([]);
   const [bookings, setBookings] = useState([]);
+  const [focusBookingId, setFocusBookingId] = useState(null);
   const [requirements, setRequirements] = useState([]);
   const [listingRequests, setListingRequests] = useState([]);
+  const [listingRequestsError, setListingRequestsError] = useState('');
   const [reqKind, setReqKind] = useState('purchases');
   const [reqLoading, setReqLoading] = useState(true);
 
@@ -108,16 +113,21 @@ export default function Profile() {
   const loadRequests = useCallback(async () => {
     setReqLoading(true);
     try {
-      const [p, b, r, l] = await Promise.all([
+      const [p, b, r] = await Promise.all([
         purchaseService.myPurchases(1, 20),
         purchaseService.myBookings(1, 20),
         requirementService.myRequirements(1, 20).catch(() => ({ data: { data: [] } })),
-        listingRequestService.myRequests(1, 20).catch(() => ({ data: { data: [] } })),
       ]);
       setPurchases(p.data?.data ?? []);
       setBookings(b.data?.data ?? []);
       setRequirements(r.data?.data ?? []);
-      setListingRequests(l.data?.data ?? []);
+      try {
+        const l = await listingRequestService.myRequests(1, 20);
+        setListingRequests(l.data?.data ?? []);
+        setListingRequestsError('');
+      } catch (error) {
+        setListingRequestsError(error?.message || 'Could not load your properties.');
+      }
     } catch {
       // Non-fatal
     } finally {
@@ -178,8 +188,12 @@ export default function Profile() {
     loadRequests();
     loadNotifications();
     loadOwnerData();
-    loadBrokerData();
-  }, [loadRequests, loadNotifications, loadOwnerData, loadBrokerData]);
+  }, [loadRequests, loadNotifications, loadOwnerData]);
+
+  useEffect(() => {
+    if (tab !== 'requests' || reqKind !== 'bookings' || !focusBookingId) return;
+    document.getElementById(`booking-request-${focusBookingId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [tab, reqKind, focusBookingId, bookings]);
 
   const saveProfile = async (e) => {
     e.preventDefault();
@@ -471,9 +485,20 @@ export default function Profile() {
           <button
             type="button"
             role="tab"
-            aria-selected={tab === 'requests'}
-            className={`profile-tab-btn ${tab === 'requests' ? 'active' : ''}`}
-            onClick={() => setTab('requests')}
+            aria-selected={tab === 'requests' && reqKind === 'listing-requests'}
+            className={`profile-tab-btn ${tab === 'requests' && reqKind === 'listing-requests' ? 'active' : ''}`}
+            onClick={() => { setTab('requests'); setReqKind('listing-requests'); }}
+          >
+            <i className="bi bi-houses"></i>
+            <span>{isRtl ? 'عقاراتي' : 'My Properties'}</span>
+            <span className="tab-counter-badge">{listingRequests.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'requests' && reqKind !== 'listing-requests'}
+            className={`profile-tab-btn ${tab === 'requests' && reqKind !== 'listing-requests' ? 'active' : ''}`}
+            onClick={() => { setTab('requests'); if (reqKind === 'listing-requests') setReqKind('purchases'); }}
           >
             <i className="bi bi-card-checklist"></i>
             <span>{isRtl ? 'طلباتي والمعاملات' : 'My Requests'}</span>
@@ -490,18 +515,6 @@ export default function Profile() {
             <i className="bi bi-house-heart"></i>
             <span>{isRtl ? 'بوابة المالك والإيجارات' : 'Owner Area & Rentals'}</span>
             {rentalPeriods.length > 0 && <span className="tab-counter-badge">{rentalPeriods.length}</span>}
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'broker'}
-            className={`profile-tab-btn ${tab === 'broker' ? 'active' : ''}`}
-            onClick={() => setTab('broker')}
-          >
-            <i className="bi bi-briefcase"></i>
-            <span>{isRtl ? 'بوابة الوسطاء' : 'Broker Portal'}</span>
-            {brokerProfile && <span className="tab-counter-badge">{brokerProfile.status}</span>}
           </button>
 
           <button
@@ -571,7 +584,7 @@ export default function Profile() {
                 onClick={() => setReqKind('listing-requests')}
               >
                 <i className="bi bi-houses"></i>
-                <span>{isRtl ? 'طلباتي لعرض العقارات' : 'Listing Requests'}</span>
+                <span>{isRtl ? 'عقاراتي' : 'My Properties'}</span>
                 <span className="pill-badge">{listingRequests.length}</span>
               </button>
             </div>
@@ -580,6 +593,8 @@ export default function Profile() {
               <div className="profile-loading-box">
                 <LoadingSkeleton count={4} />
               </div>
+            ) : reqKind === 'listing-requests' && listingRequestsError ? (
+              <ErrorState error={listingRequestsError} onRetry={loadRequests} />
             ) : rows.length === 0 ? (
               <div className="profile-empty-card">
                 <EmptyState
@@ -635,8 +650,14 @@ export default function Profile() {
                         </span>
                       </div>
                       <div className="request-card-body">
+                        {req.propertyPrimaryImageUrl && <img className="request-property-image" src={req.propertyPrimaryImageUrl} alt={req.propertyTitle || 'Property'} loading="lazy" />}
                         <h3 className="request-prop-title">
-                          {req.villageNameAr || req.villageName}
+                          {req.propertyTitle || req.villageNameAr || req.villageName}
+                          {req.manualVillageName && !req.villageId && (
+                            <span className="badge bg-warning-subtle text-dark border ms-2 fs-6">
+                              {isRtl ? 'إدخال يدوي' : 'Manual'}
+                            </span>
+                          )}
                           <small className="text-muted d-block fs-6 mt-1">
                             {req.zoneNameAr || req.zoneName}
                           </small>
@@ -648,10 +669,20 @@ export default function Profile() {
                           </span>
                         </p>
                         <div className="request-dates-box mt-2">
+                          {req.propertyReference && <div><i className="bi bi-hash me-1" /><strong>{req.propertyReference}</strong></div>}
+                          {req.propertyType && <div>{req.propertyType}{req.propertyPurpose ? ` · ${req.propertyPurpose}` : ''}</div>}
+                          {req.propertyPrice != null && <div>{Number(req.propertyPrice).toLocaleString()} EGP</div>}
+                          {req.propertyZoneName && <div>{req.propertyZoneName}</div>}
                           <div>
                             <i className="bi bi-telephone me-1" />
                             <strong>الهاتف:</strong> <span dir="ltr">{req.phoneNumber}</span>
                           </div>
+                          {req.whatsAppNumber && (
+                            <div className="mt-1">
+                              <i className="bi bi-whatsapp text-success me-1" />
+                              <strong>الواتساب:</strong> <span dir="ltr">{req.whatsAppNumber}</span>
+                            </div>
+                          )}
                           {req.inspectionDate && (
                             <div className="text-primary mt-1">
                               <i className="bi bi-calendar-check me-1" />
@@ -662,9 +693,10 @@ export default function Profile() {
                       </div>
                       <div className="request-card-footer">
                         <span className="text-meta">{formatDate(req.createdAt)}</span>
-                        {req.status === 'Completed' && req.propertyId && (
-                          <Link to={`/properties/${req.propertyId}`} className="btn btn-outline-secondary btn-sm">
-                            {isRtl ? 'عرض العقار المنشور' : 'View Property'}
+                        {req.propertyStatus && <span className="badge bg-light text-dark">{req.propertyStatus}</span>}
+                        {['Published', 'Featured', 'Reserved'].includes(req.propertyStatus) && req.propertySlug && (
+                          <Link to={`/properties/${req.propertySlug}`} className="btn btn-outline-secondary btn-sm">
+                            {isRtl ? 'عرض العقار' : 'View Property'}
                           </Link>
                         )}
                       </div>
@@ -727,7 +759,9 @@ export default function Profile() {
                     : null;
 
                   return (
-                    <article key={r.id} className="request-item-card">
+                    <article key={r.id}
+                      id={reqKind === 'bookings' ? `booking-request-${r.id}` : undefined}
+                      className={`request-item-card ${reqKind === 'bookings' && focusBookingId === r.id ? 'border border-primary border-2' : ''}`}>
                       <div className="request-card-header">
                         <div className="request-ref-box">
                           <span className="request-ref-label">{isRtl ? 'رقم المعاملة' : 'Reference'}</span>
@@ -1255,7 +1289,14 @@ export default function Profile() {
                     key={n.id}
                     type="button"
                     className={`notification-item-card ${n.isRead ? 'read' : 'unread'}`}
-                    onClick={() => markOne(n.id)}
+                    onClick={() => {
+                      markOne(n.id);
+                      if (n.relatedEntityType === 'BookingRequest' && n.relatedEntityId) {
+                        setFocusBookingId(n.relatedEntityId);
+                        setReqKind('bookings');
+                        setTab('requests');
+                      }
+                    }}
                   >
                     <div className="notification-icon-bubble">
                       <i className={`bi ${n.isRead ? 'bi-bell' : 'bi-bell-fill'}`}></i>
@@ -1337,6 +1378,25 @@ export default function Profile() {
                         className={`form-control ${profileErrors.phoneNumber ? 'is-invalid' : ''}`}
                         value={profile.phoneNumber || ''}
                         onChange={(e) => setProfile({ ...profile, phoneNumber: e.target.value })}
+                        placeholder="+20 100 000 0000"
+                      />
+                    </div>
+                  </FormField>
+
+                  <FormField
+                    id="pf-whatsapp"
+                    label={isRtl ? 'رقم الواتساب' : 'WhatsApp Number'}
+                    error={profileErrors.whatsAppNumber}
+                  >
+                    <div className="input-with-icon">
+                      <i className="bi bi-whatsapp input-icon text-success"></i>
+                      <input
+                        id="pf-whatsapp"
+                        type="tel"
+                        dir="ltr"
+                        className={`form-control ${profileErrors.whatsAppNumber ? 'is-invalid' : ''}`}
+                        value={profile.whatsAppNumber || ''}
+                        onChange={(e) => setProfile({ ...profile, whatsAppNumber: e.target.value })}
                         placeholder="+20 100 000 0000"
                       />
                     </div>

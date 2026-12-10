@@ -36,8 +36,12 @@ public sealed class LocalStorageProvider : IStorageProvider
             return Task.CompletedTask;
 
         var relative = publicUrl[prefix.Length..].Replace('/', Path.DirectorySeparatorChar);
-        var full = Path.GetFullPath(Path.Combine(_root, relative));
-        if (full.StartsWith(Path.GetFullPath(_root), StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+        var root = Path.GetFullPath(_root);
+        var full = Path.GetFullPath(Path.Combine(root, relative));
+        var rootPrefix = root.EndsWith(Path.DirectorySeparatorChar)
+            ? root
+            : root + Path.DirectorySeparatorChar;
+        if (full.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
             File.Delete(full);
         return Task.CompletedTask;
     }

@@ -1,0 +1,127 @@
+.loc-combo {
+  position: relative;
+  width: 100%;
+}
+
+.loc-combo-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.loc-combo-input {
+  padding-inline-end: 5.5rem !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.loc-combo.is-manual .loc-combo-input {
+  border-color: rgba(201, 168, 106, 0.75);
+}
+
+.loc-combo-actions {
+  position: absolute;
+  inset-inline-end: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.loc-combo-mode-pill {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.12rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(201, 168, 106, 0.16);
+  color: #8c6b29;
+  border: 1px solid rgba(201, 168, 106, 0.4);
+  pointer-events: none;
+}
+
+.loc-combo-clear,
+.loc-combo-chevron {
+  background: transparent;
+  border: none;
+  color: var(--neutral-500, #64748b);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.loc-combo-clear:hover,
+.loc-combo-chevron:hover {
+  background: rgba(20, 66, 79, 0.08);
+  color: var(--brand-primary, #14424f);
+}
+
+.loc-combo-dropdown {
+  position: absolute;
+  z-index: 40;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  max-height: 250px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid rgba(20, 66, 79, 0.18);
+  border-radius: 12px;
+  box-shadow: 0 14px 32px -8px rgba(14, 42, 51, 0.18);
+}
+
+.loc-combo-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--neutral-800, #1f2937);
+  transition: background-color 0.15s ease;
+}
+
+.loc-combo-option:hover,
+.loc-combo-option.highlighted {
+  background: rgba(20, 66, 79, 0.06);
+}
+
+.loc-combo-option.selected {
+  background: rgba(20, 66, 79, 0.11);
+  color: var(--brand-primary, #14424f);
+  font-weight: 700;
+}
+
+.loc-combo-option.manual-choice {
+  margin-block-start: 0.25rem;
+  border-block-start: 1px dashed rgba(20, 66, 79, 0.14);
+  color: var(--brand-primary, #14424f);
+  font-weight: 600;
+}
+
+.loc-option-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.loc-option-sub {
+  font-size: 0.78rem;
+  color: var(--neutral-500, #64748b);
+}
+
+.loc-combo-empty {
+  padding: 0.65rem 0.75rem;
+  font-size: 0.84rem;
+  color: var(--neutral-500, #64748b);
+}
+

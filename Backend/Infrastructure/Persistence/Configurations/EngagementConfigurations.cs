@@ -37,6 +37,7 @@ public sealed class PropertyInquiryConfiguration : IEntityTypeConfiguration<Prop
         b.Property(i => i.Name).HasMaxLength(160).IsRequired();
         b.Property(i => i.Email).HasMaxLength(200).IsRequired();
         b.Property(i => i.Phone).HasMaxLength(32);
+        b.Property(i => i.WhatsAppNumber).HasMaxLength(32);
         b.Property(i => i.Message).HasColumnType("nvarchar(max)").IsRequired();
         b.HasOne(i => i.Property).WithMany()
             .HasForeignKey(i => i.PropertyId).OnDelete(DeleteBehavior.Cascade);

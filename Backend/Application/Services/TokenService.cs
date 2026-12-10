@@ -11,7 +11,7 @@ namespace Application.Services;
 
 public interface ITokenService
 {
-    (string Token, DateTime ExpiresAt) CreateAccessToken(User user, IEnumerable<string> roles);
+    (string Token, DateTime ExpiresAt) CreateAccessToken(User user, IEnumerable<string> roles, IEnumerable<int>? roleIds = null);
     string CreateRefreshToken();
     string HashRefreshToken(string refreshToken);
 }
@@ -25,17 +25,16 @@ public sealed class TokenService : ITokenService
         _options = options.Value;
     }
 
-    public (string Token, DateTime ExpiresAt) CreateAccessToken(User user, IEnumerable<string> roles)
+    public (string Token, DateTime ExpiresAt) CreateAccessToken(User user, IEnumerable<string> roles, IEnumerable<int>? roleIds = null)
     {
-        var expiresAt = DateTime.UtcNow.AddMinutes(_options.AccessTokenMinutes);
+        var issuedAt = DateTime.UtcNow;
+        var expiresAt = issuedAt.AddMinutes(_options.AccessTokenMinutes);
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
-            new(JwtRegisteredClaimNames.Name, user.FullName),
-            new(ClaimTypes.Name, user.FullName),
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(JwtRegisteredClaimNames.Iat, EpochTime.GetIntDate(issuedAt).ToString(), ClaimValueTypes.Integer64)
         };
 
         foreach (var role in roles.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -44,12 +43,16 @@ public sealed class TokenService : ITokenService
                 claims.Add(new Claim(ClaimTypes.Role, role));
         }
 
+        foreach (var roleId in roleIds?.Distinct() ?? Enumerable.Empty<int>())
+            claims.Add(new Claim("RoleId", roleId.ToString(), ClaimValueTypes.Integer32));
+
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_options.Key));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(
             issuer: _options.Issuer,
             audience: _options.Audience,
             claims: claims,
+            notBefore: issuedAt,
             expires: expiresAt,
             signingCredentials: credentials);
 

@@ -38,10 +38,13 @@ public sealed class PropertyStore : IPropertyStore
             query = query.Where(p => p.VillageId > 0 && p.Village.IsActive);
         }
 
-        if (includeAllStatuses && !string.IsNullOrWhiteSpace(q.Status)
-            && Enum.TryParse<PropertyStatus>(q.Status.Replace(" ", ""), true, out var adminStatus))
+        if (includeAllStatuses)
         {
-            query = query.Where(p => p.Status == adminStatus);
+            if (!string.IsNullOrWhiteSpace(q.Status)
+                && Enum.TryParse<PropertyStatus>(q.Status.Replace(" ", ""), true, out var adminStatus))
+            {
+                query = query.Where(p => p.Status == adminStatus);
+            }
         }
         else
         {
@@ -107,6 +110,7 @@ public sealed class PropertyStore : IPropertyStore
             .Include(p => p.Location).ThenInclude(l => l!.Area)
             .Include(p => p.Agent)
             .Include(p => p.Images)
+            .Include(p => p.AreaItems)
             .Include(p => p.PropertyAmenities).ThenInclude(pa => pa.Amenity)
             .Include(p => p.Features);
     }
@@ -191,6 +195,9 @@ public sealed class PropertyStore : IPropertyStore
     public Task<bool> LocationExistsAsync(int id, CancellationToken ct = default)
         => _db.Locations.AnyAsync(l => l.Id == id, ct);
 
+    public Task<bool> UserExistsAsync(int id, CancellationToken ct = default)
+        => _db.Users.AnyAsync(u => u.Id == id && u.IsActive, ct);
+
     public Task<bool> VillageExistsAsync(int id, CancellationToken ct = default)
         => _db.Villages.AnyAsync(v => v.Id == id, ct);
 
@@ -264,6 +271,17 @@ public sealed class PropertyStore : IPropertyStore
         _db.PropertyAmenities.RemoveRange(existing);
         foreach (var amenityId in amenityIds.Distinct())
             await _db.PropertyAmenities.AddAsync(new PropertyAmenity { PropertyId = propertyId, AmenityId = amenityId }, ct);
+    }
+
+    public async Task SetAreaItemsAsync(int propertyId, List<PropertyAreaItem> items, CancellationToken ct = default)
+    {
+        var existing = await _db.PropertyAreaItems.Where(i => i.PropertyId == propertyId).ToListAsync(ct);
+        _db.PropertyAreaItems.RemoveRange(existing);
+        foreach (var item in items)
+        {
+            item.PropertyId = propertyId;
+            await _db.PropertyAreaItems.AddAsync(item, ct);
+        }
     }
 
     public async Task<List<MediaItemDto>> GetMediaAsync(int propertyId, CancellationToken ct = default)
@@ -465,6 +483,9 @@ public sealed class PropertyStore : IPropertyStore
         if (!string.IsNullOrWhiteSpace(q.Purpose) && Enum.TryParse<PropertyPurpose>(q.Purpose.Replace(" ", ""), true, out var purpose))
             query = query.Where(p => p.Purpose == purpose);
 
+        if (q.ExcludePropertyId.HasValue && q.ExcludePropertyId.Value > 0)
+            query = query.Where(p => p.Id != q.ExcludePropertyId.Value);
+
         // 2. Property Type
         if (q.PropertyTypeId.HasValue && q.PropertyTypeId.Value > 0)
         {
@@ -511,6 +532,21 @@ public sealed class PropertyStore : IPropertyStore
             query = query.Where(p => p.BuildingNumber != null && p.BuildingNumber.ToLower().Contains(b));
         }
 
+        // 5b. Developer Filter
+        if (!string.IsNullOrWhiteSpace(q.Developer))
+        {
+            var dev = q.Developer.Trim().ToLowerInvariant();
+            if (dev is "tmg" or "talaat moustafa" or "talaat moustafa group")
+            {
+                query = query.Where(p => p.Developer != null &&
+                    (p.Developer.ToLower().Contains("talaat moustafa") || p.Developer.ToLower().Contains("tmg")));
+            }
+            else
+            {
+                query = query.Where(p => p.Developer != null && p.Developer.ToLower().Contains(dev));
+            }
+        }
+
         // 6 & 7. Price Range
         if (q.MinPrice.HasValue && q.MinPrice.Value > 0) query = query.Where(p => p.Price >= q.MinPrice.Value);
         if (q.MaxPrice.HasValue && q.MaxPrice.Value > 0) query = query.Where(p => p.Price <= q.MaxPrice.Value);
@@ -520,7 +556,10 @@ public sealed class PropertyStore : IPropertyStore
         if (q.MaxArea.HasValue && q.MaxArea.Value > 0) query = query.Where(p => p.Area <= q.MaxArea.Value);
 
         // 10 & 11. Bedrooms & Bathrooms
-        if (q.Bedrooms.HasValue && q.Bedrooms.Value > 0) query = query.Where(p => p.Bedrooms >= q.Bedrooms.Value);
+        if (q.Bedrooms.HasValue && (q.ExactBedrooms ? q.Bedrooms.Value >= 0 : q.Bedrooms.Value > 0))
+            query = q.ExactBedrooms
+                ? query.Where(p => p.Bedrooms == q.Bedrooms.Value)
+                : query.Where(p => p.Bedrooms >= q.Bedrooms.Value);
         if (q.Bathrooms.HasValue && q.Bathrooms.Value > 0) query = query.Where(p => p.Bathrooms >= q.Bathrooms.Value);
 
         // 12. Floor
@@ -591,6 +630,7 @@ public sealed class PropertyStore : IPropertyStore
                 || (p.Zone != null && p.Zone.Name.ToLower().Contains(term))
                 || (p.Zone != null && p.Zone.NameAr != null && p.Zone.NameAr.Contains(term))
                 || (p.BuildingNumber != null && p.BuildingNumber.ToLower().Contains(term))
+                || (p.Developer != null && p.Developer.ToLower().Contains(term))
                 || p.ReferenceNumber.ToLower().Contains(term));
         }
 
@@ -630,6 +670,8 @@ public sealed class PropertyStore : IPropertyStore
     {
         string? ownerName = null;
         string? ownerPhone = null;
+        string? ownerWhatsApp = null;
+        string? ownerEmail = null;
         int? ownerId = null;
         string? ownerType = null;
 
@@ -640,6 +682,8 @@ public sealed class PropertyStore : IPropertyStore
             {
                 ownerName = p.Owner.FullName;
                 ownerPhone = p.Owner.PhoneNumber;
+                ownerWhatsApp = p.Owner.WhatsAppNumber;
+                ownerEmail = p.Owner.Email;
                 ownerType = "RegisteredUser";
             }
             else if (!string.IsNullOrWhiteSpace(p.OwnerName))
@@ -652,6 +696,8 @@ public sealed class PropertyStore : IPropertyStore
             {
                 ownerName = p.Broker?.FullName;
                 ownerPhone = p.Broker?.PhoneNumber;
+                ownerWhatsApp = p.Broker?.WhatsAppNumber;
+                ownerEmail = p.Broker?.Email;
                 ownerType = "Broker";
             }
             else
@@ -693,7 +739,12 @@ public sealed class PropertyStore : IPropertyStore
             ownerPhone,
             ownerType,
             isAdmin ? p.PublishAt : null,
-            isAdmin ? p.ExpiresAt : null);
+            isAdmin ? p.ExpiresAt : null,
+            ownerWhatsApp,
+            ownerEmail,
+            p.FloorPlanImageUrl,
+            p.AreaItems.OrderBy(i => i.SortOrder).Select(i => new PropertyAreaItemDto(
+                i.Id, i.RoomName, i.Width, i.Length, i.Area, i.SortOrder)).ToList());
     }
 
     public async Task<PropertyListingRequest?> GetListingRequestAsync(int id, CancellationToken ct = default)
@@ -739,8 +790,12 @@ public sealed class PropertyStore : IPropertyStore
 
     public async Task AddRentalPeriodAsync(RentalPeriod period, CancellationToken ct = default)
     {
+        var property = await _db.Properties.FirstOrDefaultAsync(p => p.Id == period.PropertyId, ct);
+        if (property is null)
+            throw new Application.Services.RequestFailure(404, "Property not found.");
+        property.RentalAvailabilityVersion++;
         await _db.RentalPeriods.AddAsync(period, ct);
-        await _db.SaveChangesAsync(ct);
+        await SaveAvailabilityChangeAsync(ct);
     }
 
     public async Task<bool> DeleteRentalPeriodAsync(int propertyId, int periodId, CancellationToken ct = default)
@@ -749,8 +804,10 @@ public sealed class PropertyStore : IPropertyStore
             .FirstOrDefaultAsync(rp => rp.Id == periodId && rp.PropertyId == propertyId, ct);
         if (period is null) return false;
 
+        var property = await _db.Properties.FirstAsync(p => p.Id == propertyId, ct);
+        property.RentalAvailabilityVersion++;
         _db.RentalPeriods.Remove(period);
-        await _db.SaveChangesAsync(ct);
+        await SaveAvailabilityChangeAsync(ct);
         return true;
     }
 
@@ -760,8 +817,23 @@ public sealed class PropertyStore : IPropertyStore
             .FirstOrDefaultAsync(rp => rp.BookingRequestId == bookingRequestId, ct);
         if (period is not null)
         {
+            var property = await _db.Properties.FirstAsync(p => p.Id == period.PropertyId, ct);
+            property.RentalAvailabilityVersion++;
             _db.RentalPeriods.Remove(period);
+            await SaveAvailabilityChangeAsync(ct);
+        }
+    }
+
+    private async Task SaveAvailabilityChangeAsync(CancellationToken ct)
+    {
+        try
+        {
             await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new Application.Services.RequestFailure(409,
+                "Rental availability changed while this action was being processed. Refresh and try again.");
         }
     }
 }

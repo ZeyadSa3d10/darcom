@@ -43,23 +43,26 @@ export const EMPTY_FILTERS = {
 // and inside the mobile bottom sheet.
 export default function PropertyFilters({ applied, onApply, onClear }) {
   const { t, isRtl } = useSettings();
-  const { isRental: isRentalContext, purpose: activePurpose } = usePurpose();
-  const [draft, setDraft] = useState({ ...EMPTY_FILTERS, purpose: activePurpose, ...applied });
+  const { isRental: isRentalContext, canonicalPurpose } = usePurpose();
+  const [draft, setDraft] = useState({ ...EMPTY_FILTERS, purpose: canonicalPurpose, ...applied });
   const [types, setTypes] = useState([]);
   const [villages, setVillages] = useState([]);
   const [amenitiesList, setAmenitiesList] = useState([]);
+  const [developersList, setDevelopersList] = useState([]);
 
-  const isRent = draft.purpose === 'rent' || (!draft.purpose && isRentalContext);
+  const normalizedDraftPurpose = (draft.purpose || canonicalPurpose || 'Sale').trim();
+  const isRent = normalizedDraftPurpose.toLowerCase() === 'rent' || (!draft.purpose && isRentalContext);
 
   // Re-sync when applied filters change from outside (chips, clear, back/forward).
   useEffect(() => {
-    setDraft({ ...EMPTY_FILTERS, ...applied });
-  }, [applied]);
+    setDraft({ ...EMPTY_FILTERS, purpose: canonicalPurpose, ...applied });
+  }, [applied, canonicalPurpose]);
 
   useEffect(() => {
     locationService.getPropertyTypes().then((r) => setTypes(r.data ?? []));
     locationService.getVillages().then((r) => setVillages(r.data ?? []));
     locationService.getAmenities().then((r) => setAmenitiesList(r.data ?? []));
+    locationService.getDevelopers().then((r) => setDevelopersList(r.data ?? []));
   }, []);
 
   // Compute available zones for currently selected village
@@ -119,6 +122,7 @@ export default function PropertyFilters({ applied, onApply, onClear }) {
   };
 
   const dirtyCount = Object.keys(EMPTY_FILTERS).filter((k) => {
+    if (k === 'purpose') return false;
     const a = draft[k];
     if (Array.isArray(a)) return a.length > 0;
     return a !== '' && a !== false && a != null;
@@ -136,20 +140,19 @@ export default function PropertyFilters({ applied, onApply, onClear }) {
 
   return (
     <div className="filters-panel">
-      {/* 1. Purpose */}
+      {/* 1. Purpose (Always preserves Sale or Rent mode — no "All" reset) */}
       <div className="filters-group">
         <span className="filters-label">{t('propertiesPage.purpose', 'Purpose')}</span>
         <div className="search-segment" role="group" aria-label="Purpose">
           {[
-            { v: '', l: t('common.all', 'All') },
-            { v: 'sale', l: t('purposes.sale', 'Buy') },
-            { v: 'rent', l: t('purposes.rent', 'Rent') },
-            { v: 'investment', l: t('purposes.investment', 'Invest') },
+            { v: 'Sale', l: t('purposes.sale', 'Buy') },
+            { v: 'Rent', l: t('purposes.rent', 'Rent') },
+            { v: 'Investment', l: t('purposes.investment', 'Invest') },
           ].map((p) => (
             <button
-              key={p.v || 'all'}
+              key={p.v}
               type="button"
-              className={draft.purpose === p.v ? 'active' : ''}
+              className={normalizedDraftPurpose.toLowerCase() === p.v.toLowerCase() ? 'active' : ''}
               onClick={() => setDraft((d) => ({ ...d, purpose: p.v }))}
             >
               {p.l}
@@ -397,14 +400,25 @@ export default function PropertyFilters({ applied, onApply, onClear }) {
               <label htmlFor="f-developer">{t('propertiesPage.developer', 'Premier Developer')}</label>
               <select id="f-developer" value={draft.developer} onChange={set('developer')}>
                 <option value="">{t('common.all', 'All Developers')}</option>
-                <option value="Emaar Misr">Emaar Misr (إعمار مصر)</option>
-                <option value="Palm Hills">Palm Hills Developments (بالم هيلز)</option>
-                <option value="Mountain View">Mountain View (ماونتن فيو)</option>
-                <option value="SODIC">SODIC (سوديك)</option>
-                <option value="TMG">Talaat Moustafa Group (طلعت مصطفى)</option>
-                <option value="Hassan Allam">Hassan Allam Properties (حسن علام)</option>
-                <option value="Tatweer Misr">Tatweer Misr (تطوير مصر)</option>
-                <option value="Ora Developers">Ora Developers (أورا ديفلوبرز)</option>
+                {Array.from(
+                  new Set([
+                    ...developersList,
+                    'Emaar Misr',
+                    'Palm Hills',
+                    'SODIC',
+                    'Talaat Moustafa',
+                    'La Vista',
+                    'Orascom',
+                    'Mountain View',
+                    'Hassan Allam',
+                    'Tatweer Misr',
+                    'Ora Developers',
+                  ])
+                ).map((devName) => (
+                  <option key={devName} value={devName}>
+                    {devName}
+                  </option>
+                ))}
               </select>
             </div>
           </div>

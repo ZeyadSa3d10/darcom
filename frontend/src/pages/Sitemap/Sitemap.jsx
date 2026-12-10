@@ -62,7 +62,6 @@ export default function Sitemap() {
         ? 'بوابات مخصصة لخدمات البيع والشراء والاستشارات العقارية الموثقة'
         : 'Dedicated access points for property acquisitions, sales, and portfolio structuring',
       links: [
-        { label: isRtl ? 'دليل كبار المطورين العقاريين في مصر' : 'Directory of Premier Egyptian Developers', to: '/developers', meta: isRtl ? 'شركاء التطوير' : 'Developers' },
         { label: isRtl ? 'مقارنة العقارات المختارة جنباً إلى جنب' : 'Side-by-Side Property Comparison Matrix', to: '/compare', meta: isRtl ? 'أداة مقارنة' : 'Compare' },
         { label: isRtl ? 'بيع عقارك · انضم للدائرة العقارية الخاصة' : 'Sell with Us · Private Circle Listing', to: '/sell', meta: isRtl ? 'للملاك' : 'For Owners' },
         { label: isRtl ? 'استشارات الاستثمار العقاري ودراسات الجدوى' : 'Investment Portfolio Advisory & Market Insights', to: '/contact', meta: isRtl ? 'استشارات' : 'Consulting' },

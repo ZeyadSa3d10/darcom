@@ -19,7 +19,7 @@ public sealed class GetAdminDashboardQueryHandler
         => _admin.GetDashboardAsync(ct);
 }
 
-public sealed record GetAdminUsersQuery(string? Search, int Page, int PageSize)
+public sealed record GetAdminUsersQuery(string? Search, string? Role, int Page, int PageSize)
     : IQuery<PagedResult<AdminUserDto>>;
 
 public sealed class GetAdminUsersQueryHandler
@@ -30,7 +30,20 @@ public sealed class GetAdminUsersQueryHandler
     public GetAdminUsersQueryHandler(IAdminService admin) => _admin = admin;
 
     public Task<ServiceResult<PagedResult<AdminUserDto>>> Handle(GetAdminUsersQuery request, CancellationToken ct)
-        => _admin.GetUsersAsync(request.Search, request.Page, request.PageSize, ct);
+        => _admin.GetUsersAsync(request.Search, request.Role, request.Page, request.PageSize, ct);
+}
+
+public sealed record GetAdminRolesQuery : IQuery<List<string>>;
+
+public sealed class GetAdminRolesQueryHandler
+    : IRequestHandler<GetAdminRolesQuery, ServiceResult<List<string>>>
+{
+    private readonly IAdminService _admin;
+
+    public GetAdminRolesQueryHandler(IAdminService admin) => _admin = admin;
+
+    public Task<ServiceResult<List<string>>> Handle(GetAdminRolesQuery request, CancellationToken ct)
+        => _admin.GetRolesAsync(ct);
 }
 
 public sealed record GetAdminBrokersQuery(string? Status, int Page, int PageSize)

@@ -20,37 +20,51 @@ public sealed class RequestStore : IRequestStore
     public Task<PurchaseRequest?> GetPurchaseAsync(int id, CancellationToken ct = default)
         => _db.PurchaseRequests
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
+            .Include(r => r.Property).ThenInclude(p => p!.Images)
             .Include(r => r.Buyer)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
 
-    public async Task<PurchaseRequestDto?> GetPurchaseDtoAsync(int id, CancellationToken ct = default)
+    public async Task<PurchaseRequestDto?> GetPurchaseDtoAsync(int id, CancellationToken ct = default, bool includeAdminFields = true)
     {
-        var entity = await GetPurchaseAsync(id, ct);
-        return entity is null ? null : ToPurchaseDto(entity);
+        var entity = await _db.PurchaseRequests.AsNoTracking()
+            .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
+            .Include(r => r.Property).ThenInclude(p => p!.Location)
+            .Include(r => r.Property).ThenInclude(p => p!.Images)
+            .Include(r => r.Buyer)
+            .FirstOrDefaultAsync(r => r.Id == id, ct);
+        return entity is null ? null : ToPurchaseDto(entity, includeAdminFields, includePrimaryImage: true);
     }
 
     public async Task<PagedResult<PurchaseRequestDto>> GetMyPurchasesAsync(int buyerId, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.PurchaseRequests.AsNoTracking()
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
             .Where(r => r.BuyerId == buyerId)
             .OrderByDescending(r => r.CreatedAt);
-        return await PageAsync(query, page, pageSize, ToPurchaseDto, ct);
+        return await PageAsync(query, page, pageSize, r => ToPurchaseDto(r, includeAdminFields: false, includePrimaryImage: false), ct);
     }
 
     public async Task<PagedResult<PurchaseRequestDto>> GetAllPurchasesAsync(string? status, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.PurchaseRequests.AsNoTracking()
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
             .Include(r => r.Buyer)
             .AsQueryable();
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<RequestStatus>(status.Replace(" ", ""), true, out var s))
             query = query.Where(r => r.Status == s);
         query = query.OrderByDescending(r => r.CreatedAt);
-        return await PageAsync(query, page, pageSize, ToPurchaseDto, ct);
+        return await PageAsync(query, page, pageSize, r => ToPurchaseDto(r, includeAdminFields: true, includePrimaryImage: false), ct);
     }
 
     public Task<bool> HasActivePurchaseAsync(int propertyId, int buyerId, CancellationToken ct = default)
@@ -64,36 +78,51 @@ public sealed class RequestStore : IRequestStore
     public Task<BookingRequest?> GetBookingAsync(int id, CancellationToken ct = default)
         => _db.BookingRequests
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
+            .Include(r => r.Property).ThenInclude(p => p!.Images)
             .Include(r => r.Renter)
             .FirstOrDefaultAsync(r => r.Id == id, ct);
 
-    public async Task<BookingRequestDto?> GetBookingDtoAsync(int id, CancellationToken ct = default)
+    public async Task<BookingRequestDto?> GetBookingDtoAsync(int id, CancellationToken ct = default, bool includeAdminFields = true)
     {
-        var entity = await GetBookingAsync(id, ct);
-        return entity is null ? null : ToBookingDto(entity);
+        var entity = await _db.BookingRequests.AsNoTracking()
+            .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
+            .Include(r => r.Property).ThenInclude(p => p!.Location)
+            .Include(r => r.Property).ThenInclude(p => p!.Images)
+            .Include(r => r.Renter)
+            .FirstOrDefaultAsync(r => r.Id == id, ct);
+        return entity is null ? null : ToBookingDto(entity, includeAdminFields, includePrimaryImage: true);
     }
 
     public async Task<PagedResult<BookingRequestDto>> GetMyBookingsAsync(int renterId, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.BookingRequests.AsNoTracking()
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
             .Where(r => r.RenterId == renterId)
             .OrderByDescending(r => r.CreatedAt);
-        return await PageAsync(query, page, pageSize, ToBookingDto, ct);
+        return await PageAsync(query, page, pageSize, r => ToBookingDto(r, includeAdminFields: false, includePrimaryImage: false), ct);
     }
 
     public async Task<PagedResult<BookingRequestDto>> GetAllBookingsAsync(string? status, int page, int pageSize, CancellationToken ct = default)
     {
         var query = _db.BookingRequests.AsNoTracking()
             .Include(r => r.Property).ThenInclude(p => p!.Village)
+            .Include(r => r.Property).ThenInclude(p => p!.Zone)
+            .Include(r => r.Property).ThenInclude(p => p!.PropertyType)
             .Include(r => r.Property).ThenInclude(p => p!.Location)
+            .Include(r => r.Renter)
             .AsQueryable();
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<RequestStatus>(status.Replace(" ", ""), true, out var s))
             query = query.Where(r => r.Status == s);
         query = query.OrderByDescending(r => r.CreatedAt);
-        return await PageAsync(query, page, pageSize, ToBookingDto, ct);
+        return await PageAsync(query, page, pageSize, r => ToBookingDto(r, includeAdminFields: true, includePrimaryImage: false), ct);
     }
 
     public Task<bool> HasActiveBookingAsync(int propertyId, int renterId, CancellationToken ct = default)
@@ -110,8 +139,17 @@ public sealed class RequestStore : IRequestStore
             && (!excludeId.HasValue || rp.Id != excludeId.Value)
             && rp.StartDate < endDate && rp.EndDate > startDate, ct);
 
+    public Task<List<RentalPeriod>> GetRentalPeriodsForPropertyAsync(int propertyId, CancellationToken ct = default)
+        => _db.RentalPeriods.AsNoTracking().Where(rp => rp.PropertyId == propertyId)
+            .OrderBy(rp => rp.StartDate).ToListAsync(ct);
+
     public async Task AddRentalPeriodAsync(RentalPeriod period, CancellationToken ct = default)
-        => await _db.RentalPeriods.AddAsync(period, ct);
+    {
+        var property = await _db.Properties.FirstOrDefaultAsync(p => p.Id == period.PropertyId, ct)
+            ?? throw new Application.Services.RequestFailure(404, "Property not found.");
+        property.RentalAvailabilityVersion++;
+        await _db.RentalPeriods.AddAsync(period, ct);
+    }
 
     // Broker Property Requests (Requirement 8)
     public async Task AddBrokerRequestAsync(BrokerPropertyRequest request, CancellationToken ct = default)
@@ -329,6 +367,11 @@ public sealed class RequestStore : IRequestStore
             .Include(r => r.Zone)
             .Include(r => r.AssignedAdmin)
             .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.PropertyType)
+            .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.Images)
+            .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.Zone)
             .Where(r => r.UserId == userId)
             .OrderByDescending(r => r.CreatedAt);
 
@@ -343,6 +386,11 @@ public sealed class RequestStore : IRequestStore
             .Include(r => r.Zone)
             .Include(r => r.AssignedAdmin)
             .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.PropertyType)
+            .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.Images)
+            .Include(r => r.CreatedProperty)
+                .ThenInclude(p => p!.Zone)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<ListingRequestStatus>(status, true, out var parsed))
@@ -354,16 +402,26 @@ public sealed class RequestStore : IRequestStore
         return await PageAsync(query, page, pageSize, ToListingRequestDto, ct);
     }
 
-    public async Task<bool> HasActiveListingRequestAsync(int villageId, string buildingNumber, string unitNumber, CancellationToken ct = default)
+    public async Task<bool> HasActiveListingRequestAsync(int? villageId, string? manualVillageName, string buildingNumber, string unitNumber, CancellationToken ct = default)
     {
         var b = buildingNumber.Trim().ToLower();
         var u = unitNumber.Trim().ToLower();
-        return await _db.PropertyListingRequests
-            .AnyAsync(r => r.VillageId == villageId
-                        && r.BuildingNumber.ToLower() == b
-                        && r.UnitNumber.ToLower() == u
-                        && r.Status != ListingRequestStatus.Completed
-                        && r.Status != ListingRequestStatus.Rejected, ct);
+        var query = _db.PropertyListingRequests.Where(r =>
+            r.BuildingNumber.ToLower() == b
+            && r.UnitNumber.ToLower() == u
+            && r.Status != ListingRequestStatus.Completed
+            && r.Status != ListingRequestStatus.Rejected);
+
+        if (villageId.HasValue && villageId.Value > 0)
+        {
+            return await query.AnyAsync(r => r.VillageId == villageId.Value, ct);
+        }
+
+        var mv = (manualVillageName ?? string.Empty).Trim().ToLower();
+        return await query.AnyAsync(r =>
+            r.VillageId == null
+            && r.ManualVillageName != null
+            && r.ManualVillageName.ToLower() == mv, ct);
     }
 
     public async Task<bool> VillageExistsAsync(int villageId, CancellationToken ct = default)
@@ -372,8 +430,54 @@ public sealed class RequestStore : IRequestStore
     public async Task<bool> ZoneBelongsToVillageAsync(int zoneId, int villageId, CancellationToken ct = default)
         => await _db.Zones.AnyAsync(z => z.Id == zoneId && z.VillageId == villageId, ct);
 
-    public Task SaveChangesAsync(CancellationToken ct = default)
-        => _db.SaveChangesAsync(ct);
+    public async Task<bool> UserExistsAsync(int userId, CancellationToken ct = default)
+        => await _db.Users.AnyAsync(u => u.Id == userId, ct);
+
+    public async Task SyncUserContactAsync(int userId, string? phoneNumber, string? whatsAppNumber, CancellationToken ct = default)
+    {
+        if (userId <= 0) return;
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null) return;
+
+        var changed = false;
+        if (!string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            var trimmedPhone = phoneNumber.Trim();
+            if (!string.Equals(user.PhoneNumber, trimmedPhone, StringComparison.Ordinal))
+            {
+                user.PhoneNumber = trimmedPhone;
+                changed = true;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(whatsAppNumber))
+        {
+            var trimmedWa = whatsAppNumber.Trim();
+            if (!string.Equals(user.WhatsAppNumber, trimmedWa, StringComparison.Ordinal))
+            {
+                user.WhatsAppNumber = trimmedWa;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            user.UpdatedAt = DateTime.UtcNow;
+        }
+    }
+
+    public async Task SaveChangesAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new Application.Services.RequestFailure(409,
+                "Rental availability changed while this action was being processed. Refresh the request and review availability again.");
+        }
+    }
 
     public async Task ExecuteInTransactionAsync(Func<Task> action, CancellationToken ct = default)
     {
@@ -399,21 +503,50 @@ public sealed class RequestStore : IRequestStore
         return new PagedResult<TDto>(entities.Select(map).ToList(), page, pageSize, total, totalPages);
     }
 
-    internal static PurchaseRequestDto ToPurchaseDto(PurchaseRequest r)
-        => new(r.Id, r.RequestNumber, r.Status.ToString(), r.CreatedAt,
-            new(r.PropertyId, r.Property?.Title ?? $"Property #{r.PropertyId}",
-                r.Property?.Slug ?? string.Empty, r.Property?.ReferenceNumber ?? string.Empty,
-                r.Property?.Price ?? 0, r.Property?.Currency ?? "EGP",
-                r.Property?.Village?.Name ?? r.Property?.Location?.Name ?? string.Empty),
-            r.FullName, r.Email, r.Phone, r.PaymentMethod, r.FinancingRequired, r.Timeline);
+    private static RequestPropertyDto ToRequestPropertyDto(int propertyId, Property? property, bool includePrimaryImage)
+    {
+        var thumb = includePrimaryImage
+            ? property?.Images?.OrderByDescending(i => i.IsPrimary).ThenBy(i => i.Order).Select(i => i.Url).FirstOrDefault()
+            : null;
+        return new(
+            propertyId,
+            property?.Title ?? $"Property #{propertyId}",
+            property?.Slug ?? string.Empty,
+            property?.ReferenceNumber ?? string.Empty,
+            property?.Price ?? 0,
+            property?.Currency ?? "EGP",
+            property?.Village?.Name ?? property?.Location?.Name ?? string.Empty,
+            property?.Purpose.ToString(),
+            property?.PropertyType?.Name,
+            property?.Village?.Name,
+            property?.Zone?.Name,
+            property?.Status.ToString(),
+            thumb,
+            property?.PropertyTypeId ?? 0,
+            property?.Bedrooms,
+            property?.VillageId ?? 0);
+    }
 
-    internal static BookingRequestDto ToBookingDto(BookingRequest r)
+    internal static PurchaseRequestDto ToPurchaseDto(PurchaseRequest r, bool includeAdminFields = true, bool includePrimaryImage = false)
         => new(r.Id, r.RequestNumber, r.Status.ToString(), r.CreatedAt,
-            new(r.PropertyId, r.Property?.Title ?? $"Property #{r.PropertyId}",
-                r.Property?.Slug ?? string.Empty, r.Property?.ReferenceNumber ?? string.Empty,
-                r.Property?.Price ?? 0, r.Property?.Currency ?? "EGP",
-                r.Property?.Village?.Name ?? r.Property?.Location?.Name ?? string.Empty),
-            r.FullName, r.Email, r.Phone, r.StartDate, r.EndDate);
+            ToRequestPropertyDto(r.PropertyId, r.Property, includePrimaryImage),
+            r.FullName, r.Email, r.Phone, r.PaymentMethod, r.FinancingRequired, r.Timeline, r.WhatsAppNumber,
+            r.Notes,
+            includeAdminFields ? r.AdminNotes : null,
+            r.PreferredContact,
+            r.PreferredAppointment,
+            r.Country,
+            r.City,
+            r.UpdatedAt);
+
+    internal static BookingRequestDto ToBookingDto(BookingRequest r, bool includeAdminFields = true, bool includePrimaryImage = false)
+        => new(r.Id, r.RequestNumber, r.Status.ToString(), r.CreatedAt,
+            ToRequestPropertyDto(r.PropertyId, r.Property, includePrimaryImage),
+            r.FullName, r.Email, r.Phone, r.StartDate, r.EndDate, r.WhatsAppNumber,
+            r.Duration,
+            r.Notes,
+            includeAdminFields ? r.AdminNotes : null,
+            r.UpdatedAt);
 
     internal static BrokerPropertyRequestDto ToBrokerRequestDto(BrokerPropertyRequest r)
         => new(r.Id, r.BrokerId, r.Broker?.FullName ?? $"Broker #{r.BrokerId}",
@@ -438,23 +571,31 @@ public sealed class RequestStore : IRequestStore
     internal static PropertyRequirementDto ToRequirementDto(PropertyRequirement pr)
         => new(pr.Id, pr.UserId, pr.CustomerName, pr.CustomerEmail, pr.CustomerPhone,
             pr.Purpose.ToString(), pr.PropertyTypeId, pr.PropertyType?.Name,
-            pr.VillageId, pr.Village?.Name, pr.ZoneId, pr.Zone?.Name,
+            pr.VillageId, pr.Village?.Name ?? pr.ManualVillageName,
+            pr.ZoneId, pr.Zone?.Name ?? pr.ManualZoneName,
             pr.MinPrice, pr.MaxPrice, pr.Bedrooms, pr.StartDate, pr.EndDate,
             pr.DesiredAmenities, pr.Notes, pr.Status.ToString(),
-            pr.AssignedStaffId, pr.AssignedStaff?.FullName, pr.CreatedAt);
+            pr.AssignedStaffId, pr.AssignedStaff?.FullName, pr.CreatedAt,
+            pr.WhatsAppNumber, pr.ManualVillageName, pr.ManualZoneName);
 
     internal static PropertyListingRequestDto ToListingRequestDto(PropertyListingRequest r)
-        => new(
+    {
+        var isManualVillage = !r.VillageId.HasValue && !string.IsNullOrWhiteSpace(r.ManualVillageName);
+        var isManualZone = !r.ZoneId.HasValue && !string.IsNullOrWhiteSpace(r.ManualZoneName);
+        var villageName = r.Village?.Name ?? (!string.IsNullOrWhiteSpace(r.ManualVillageName) ? r.ManualVillageName : (r.VillageId.HasValue ? $"Village #{r.VillageId}" : "—"));
+        var zoneName = r.Zone?.Name ?? (!string.IsNullOrWhiteSpace(r.ManualZoneName) ? r.ManualZoneName : (r.ZoneId.HasValue ? $"Zone #{r.ZoneId}" : "—"));
+
+        return new(
             r.Id,
             r.RequestNumber,
             r.UserId,
             r.User?.FullName ?? $"User #{r.UserId}",
             r.PhoneNumber,
             r.VillageId,
-            r.Village?.Name ?? $"Village #{r.VillageId}",
+            villageName,
             r.Village?.NameAr,
             r.ZoneId,
-            r.Zone?.Name ?? $"Zone #{r.ZoneId}",
+            zoneName,
             r.Zone?.NameAr,
             r.BuildingNumber,
             r.UnitNumber,
@@ -467,5 +608,19 @@ public sealed class RequestStore : IRequestStore
             r.CreatedProperty?.Title,
             r.CreatedProperty?.ReferenceNumber,
             r.CreatedAt,
-            r.UpdatedAt);
+            r.UpdatedAt,
+            r.WhatsAppNumber,
+            r.ManualVillageName,
+            r.ManualZoneName,
+            r.Purpose,
+            isManualVillage || isManualZone,
+            r.CreatedProperty?.Slug,
+            r.CreatedProperty?.Status.ToString(),
+            r.CreatedProperty?.Purpose.ToString(),
+            r.CreatedProperty?.PropertyType?.Name,
+            r.CreatedProperty?.Images.OrderBy(i => i.Order).FirstOrDefault(i => i.IsPrimary)?.Url
+                ?? r.CreatedProperty?.Images.OrderBy(i => i.Order).FirstOrDefault()?.Url,
+            r.CreatedProperty?.Price,
+            r.CreatedProperty?.Zone?.Name);
+    }
 }

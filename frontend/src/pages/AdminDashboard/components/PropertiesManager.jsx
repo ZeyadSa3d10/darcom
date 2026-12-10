@@ -14,6 +14,17 @@ import AdminPropertyForm from './AdminPropertyForm.jsx';
 import './PropertiesManager.css';
 
 const STATUSES = ['', 'Draft', 'PendingReview', 'Published', 'Featured', 'Reserved', 'Sold', 'Rented', 'Archived', 'Rejected'];
+const PURPOSES = [
+  { value: '', labelEn: 'All Properties', labelAr: 'كافة الأغراض (بيع وإيجار)' },
+  { value: 'Sale', labelEn: 'For Sale', labelAr: 'للبيع فقط' },
+  { value: 'Rent', labelEn: 'For Rent', labelAr: 'للإيجار فقط' },
+];
+const SORTS = [
+  { value: 'newest', labelEn: 'Newest first', labelAr: 'الأحدث أولاً' },
+  { value: 'price_asc', labelEn: 'Price: Low to High', labelAr: 'السعر: الأقل للأعلى' },
+  { value: 'price_desc', labelEn: 'Price: High to Low', labelAr: 'السعر: الأعلى للأقل' },
+  { value: 'area_desc', labelEn: 'Area: Largest first', labelAr: 'المساحة: الأكبر أولاً' },
+];
 const LIFECYCLE = ['Draft', 'Published', 'Featured', 'Reserved', 'Sold', 'Rented', 'Archived'];
 
 export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
@@ -21,6 +32,8 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
   const toast = useToast();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [sort, setSort] = useState('newest');
   const [items, setItems] = useState([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -46,12 +59,14 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
   const [uploadUrl, setUploadUrl] = useState('');
   const [uploading, setUploading] = useState(false);
   const [rentalModal, setRentalModal] = useState(null);
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [newPeriod, setNewPeriod] = useState({ startDate: '', endDate: '', renterName: '', renterPhone: '', notes: '' });
   const [addingPeriod, setAddingPeriod] = useState(false);
   const [showAddPeriod, setShowAddPeriod] = useState(false);
 
   const openRentalPeriods = async (p) => {
     setRentalModal({ prop: p, loading: true, periods: [] });
+    setCalendarMonth(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
     setShowAddPeriod(false);
     setNewPeriod({ startDate: '', endDate: '', renterName: '', renterPhone: '', notes: '' });
     try {
@@ -115,12 +130,14 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
     return map[st] || st;
   };
 
-  const load = useCallback(async (p = 1, query = '', st = '') => {
+  const load = useCallback(async (p = 1, query = '', st = '', purp = '', srt = 'newest') => {
     setState('loading');
     try {
       const params = { page: p, pageSize: 12 };
       if (query.trim()) params.q = query.trim();
       if (st) params.status = st;
+      if (purp) params.purpose = purp;
+      if (srt) params.sort = srt;
       const res = await adminService.properties(params);
       setItems(res.data?.data ?? []);
       setTotal(res.data?.totalCount ?? 0);
@@ -133,18 +150,33 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
   }, []);
 
   useEffect(() => {
-    load(1);
+    load(1, '', '', '', 'newest');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (refreshTrigger > 0) load(page, q, status);
+    if (refreshTrigger > 0) load(page, q, status, purpose, sort);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshTrigger]);
 
   const search = (e) => {
     e.preventDefault();
-    load(1, q, status);
+    load(1, q, status, purpose, sort);
+  };
+
+  const calendarFirstOfMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), 1);
+  const calendarGridStart = new Date(calendarFirstOfMonth);
+  calendarGridStart.setDate(calendarGridStart.getDate() - calendarGridStart.getDay());
+  const calendarDays = Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(calendarGridStart);
+    date.setDate(calendarGridStart.getDate() + index);
+    return date;
+  });
+  const dateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const rentalPeriodsForDay = (date) => {
+    const key = dateKey(date);
+    return (rentalModal?.periods ?? []).filter((period) =>
+      String(period.startDate).slice(0, 10) <= key && String(period.endDate).slice(0, 10) > key);
   };
 
   const openDrawer = async (row) => {
@@ -207,7 +239,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
         setSelected(null);
       }
       closeConfirm();
-      load(page, q, status);
+      load(page, q, status, purpose, sort);
       if (selected && selected.id === item.id && mode !== 'archive') {
         refreshDrawer(item.id);
       }
@@ -222,10 +254,21 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
     setAddSaving(true);
     setAddErrors({});
     try {
-      const res = await propertyService.create(payload);
+      const { mediaFiles = [], floorPlanFile, removeFloorPlan, ...propertyFields } = payload;
+      const res = await propertyService.create(propertyFields);
       setCreated(res.data);
+      if (floorPlanFile) {
+        try { await propertyService.uploadFloorPlan(res.data.id, floorPlanFile); }
+        catch (uploadError) { toast.error(uploadError.message || 'Property saved, but the floor plan upload failed.'); }
+      } else if (removeFloorPlan && res.data.floorPlanImageUrl) {
+        await propertyService.removeFloorPlan(res.data.id);
+      }
+      for (const item of mediaFiles) {
+        try { await propertyService.uploadMedia(res.data.id, item.kind, item.file); }
+        catch (uploadError) { toast.error(uploadError.message || 'Property saved, but an image upload failed.'); }
+      }
       toast.success(isRtl ? 'تم إنشاء العقار بنجاح. يمكنك الآن رفع الصور.' : 'Property created. Add media below.');
-      load(1, q, status);
+      load(1, q, status, purpose, sort);
       onChanged?.();
     } catch (err) {
       setAddErrors(err.errors || {});
@@ -240,11 +283,15 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
     setEditSaving(true);
     setEditErrors({});
     try {
-      await propertyService.update(selected.id, payload);
+      const { mediaFiles = [], floorPlanFile, removeFloorPlan, ...propertyFields } = payload;
+      await propertyService.update(selected.id, propertyFields);
+      if (floorPlanFile) await propertyService.uploadFloorPlan(selected.id, floorPlanFile);
+      else if (removeFloorPlan) await propertyService.removeFloorPlan(selected.id);
+      for (const item of mediaFiles) await propertyService.uploadMedia(selected.id, item.kind, item.file);
       toast.success(isRtl ? 'تم حفظ التعديلات بنجاح.' : 'Details updated.');
       setEditing(false);
       refreshDrawer(selected.id);
-      load(page, q, status);
+      load(page, q, status, purpose, sort);
       onChanged?.();
     } catch (err) {
       setEditErrors(err.errors || {});
@@ -312,11 +359,13 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
       toast.success(isRtl ? 'تم تعيين الصورة كغلاف رئيسي.' : 'Primary cover image updated.');
       const m = await propertyService.media(selected.id);
       setMedia(m.data ?? []);
-      load(page, q, status);
+      load(page, q, status, purpose, sort);
     } catch (e) {
       toast.error(e.message || (isRtl ? 'فشل تعيين صورة الغلاف.' : 'Failed to set cover image.'));
     }
   };
+
+  const activePurposeMeta = PURPOSES.find((x) => x.value === purpose) || PURPOSES[0];
 
   return (
     <div>
@@ -332,10 +381,26 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
           />
         </div>
         <select
+          value={purpose}
+          onChange={(e) => {
+            const nextPurpose = e.target.value;
+            setPurpose(nextPurpose);
+            load(1, q, status, nextPurpose, sort);
+          }}
+          aria-label="Filter by purpose"
+        >
+          {PURPOSES.map((pItem) => (
+            <option key={pItem.value || 'all'} value={pItem.value}>
+              {isRtl ? pItem.labelAr : pItem.labelEn}
+            </option>
+          ))}
+        </select>
+        <select
           value={status}
           onChange={(e) => {
-            setStatus(e.target.value);
-            load(1, q, e.target.value);
+            const nextStatus = e.target.value;
+            setStatus(nextStatus);
+            load(1, q, nextStatus, purpose, sort);
           }}
           aria-label="Filter by status"
         >
@@ -345,10 +410,40 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
             </option>
           ))}
         </select>
+        <select
+          value={sort}
+          onChange={(e) => {
+            const nextSort = e.target.value;
+            setSort(nextSort);
+            load(1, q, status, purpose, nextSort);
+          }}
+          aria-label="Sort properties"
+        >
+          {SORTS.map((sItem) => (
+            <option key={sItem.value} value={sItem.value}>
+              {isRtl ? sItem.labelAr : sItem.labelEn}
+            </option>
+          ))}
+        </select>
         <button type="submit" className="btn btn-brand btn-sm">
           <i className="bi bi-search me-1"></i>
           <span>{t('admin.table.searchBtn', isRtl ? 'بحث' : 'Search')}</span>
         </button>
+        {(q || status) && (
+          <button
+            type="button"
+            className="btn btn-outline-secondary btn-sm"
+            onClick={() => {
+              setQ('');
+              setStatus('');
+              // Preserve active purpose filter when clearing optional search/status filters
+              load(1, '', '', purpose, sort);
+            }}
+          >
+            <i className="bi bi-eraser me-1" />
+            <span>{isRtl ? 'مسح البحث والحالة' : 'Clear Search & Status'}</span>
+          </button>
+        )}
         <span className="admin-toolbar-spacer" />
         <button type="button" className="btn btn-brand btn-sm" onClick={() => setShowAdd(true)}>
           <i className="bi bi-plus-lg me-1"></i>
@@ -356,18 +451,53 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
         </button>
       </form>
 
+      {(purpose || status || q.trim()) && (
+        <div className="d-flex flex-wrap align-items-center gap-2 mb-3">
+          {purpose && (
+            <span className="badge bg-primary-subtle text-primary-emphasis border d-inline-flex align-items-center gap-2 py-1 px-2">
+              <span>{isRtl ? `الغرض: ${activePurposeMeta.labelAr}` : `Purpose: ${activePurposeMeta.labelEn}`}</span>
+              <button
+                type="button"
+                className="btn-close"
+                style={{ fontSize: '0.6rem' }}
+                aria-label="Clear purpose filter"
+                onClick={() => {
+                  setPurpose('');
+                  load(1, q, status, '', sort);
+                }}
+              />
+            </span>
+          )}
+          {status && (
+            <span className="badge bg-secondary-subtle text-dark border d-inline-flex align-items-center gap-2 py-1 px-2">
+              <span>{isRtl ? `الحالة: ${getStatusLabel(status)}` : `Status: ${getStatusLabel(status)}`}</span>
+              <button
+                type="button"
+                className="btn-close"
+                style={{ fontSize: '0.6rem' }}
+                aria-label="Clear status filter"
+                onClick={() => {
+                  setStatus('');
+                  load(1, q, '', purpose, sort);
+                }}
+              />
+            </span>
+          )}
+        </div>
+      )}
+
       {state === 'loading' && <LoadingSkeleton count={4} />}
       {state === 'error' && (
         <ErrorState
           error={isRtl ? 'تعذر تحميل قائمة العقارات.' : 'Could not load properties.'}
-          onRetry={() => load(page, q, status)}
+          onRetry={() => load(page, q, status, purpose, sort)}
         />
       )}
       {state === 'done' && total === 0 && (
         <EmptyState
           icon="bi-buildings"
           title={isRtl ? 'لا توجد عقارات مطابقة' : 'No properties match.'}
-          message={isRtl ? 'يرجى تجربة معايير بحث أخرى أو إزالة الفلاتر.' : 'Adjust search or status filter.'}
+          message={isRtl ? 'يرجى تجربة معايير بحث أخرى أو إزالة الفلاتر.' : 'Adjust search, purpose, or status filter.'}
         />
       )}
       {state === 'done' && total > 0 && (
@@ -381,6 +511,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
                 <tr>
                   <th>{t('admin.table.property', isRtl ? 'اسم العقار' : 'Title')}</th>
                   <th>{isRtl ? 'الكود المرجعي' : 'Ref'}</th>
+                  <th>{isRtl ? 'الغرض' : 'Purpose'}</th>
                   <th>{t('admin.table.price', isRtl ? 'السعر' : 'Price')}</th>
                   <th>{t('admin.table.status', isRtl ? 'الحالة' : 'Status')}</th>
                   <th>{isRtl ? 'نوع العقار' : 'Type'}</th>
@@ -398,7 +529,12 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
                         </span>
                       )}
                     </td>
-                    <td className="text-meta">{p.referenceNumber}</td>
+                    <td className="text-meta" dir="ltr">#{p.id} · {p.referenceNumber}</td>
+                    <td>
+                      <span className={`badge ${p.purpose === 'Rent' ? 'bg-info-subtle text-dark' : 'bg-success-subtle text-dark'} border`}>
+                        {p.purpose === 'Rent' ? (isRtl ? 'إيجار' : 'Rent') : (isRtl ? 'بيع' : 'Sale')}
+                      </span>
+                    </td>
                     <td>
                       {Number(p.price).toLocaleString('en-US')} {p.currency || t('common.egp', 'EGP')}
                     </td>
@@ -421,7 +557,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
               </tbody>
             </table>
           </div>
-          <Pagination page={page} totalPages={totalPages} onChange={(n) => load(n, q, status)} />
+          <Pagination page={page} totalPages={totalPages} onChange={(n) => load(n, q, status, purpose, sort)} />
         </>
       )}
 
@@ -450,19 +586,11 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
               <p className="text-meta">
                 {created.referenceNumber} · {getStatusLabel(created.status)} · {created.purpose}
               </p>
-              <h6 className="mt-3">{isRtl ? 'الصور ومقاطع الفيديو' : 'Photos & videos'}</h6>
+              <h6 className="mt-3">{isRtl ? 'الصور' : 'Photos'}</h6>
               <div className="adm-upload-row">
-                <select
-                  value={uploadKind}
-                  onChange={(e) => setUploadKind(e.target.value)}
-                  aria-label="Media kind"
-                >
-                  <option value="image">{isRtl ? 'صورة' : 'Image'}</option>
-                  <option value="video">{isRtl ? 'فيديو' : 'Video'}</option>
-                </select>
                 <input
                   type="file"
-                  accept=".jpg,.jpeg,.png,.webp,.mp4,.webm"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   onChange={(e) => {
                     uploadFiles(created.id, [...e.target.files]);
@@ -475,7 +603,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
               <div className="adm-upload-row">
                 <input
                   className="form-control"
-                  placeholder={isRtl ? '…أو الصق رابط صورة/فيديو مباشر' : '…or paste an image/video URL'}
+                  placeholder={isRtl ? '…أو الصق رابط صورة مباشر' : '…or paste an image URL'}
                   value={uploadUrl}
                   onChange={(e) => setUploadUrl(e.target.value)}
                   disabled={uploading}
@@ -513,6 +641,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
 
       {selected && (
         <Modal
+          size="lg"
           title={isRtl ? `إدارة: ${selected.title}` : `Manage — ${selected.title}`}
           onClose={() => setSelected(null)}
         >
@@ -544,12 +673,24 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
                   {selected.ownerName || (isRtl ? 'غير محدد' : 'Not specified')}
                 </strong>
                 {selected.ownerPhone ? (
-                  <span className="text-muted small" dir="ltr">
+                  <span className="text-muted small d-block" dir="ltr">
                     <i className="bi bi-telephone me-1"></i>
                     {selected.ownerPhone}
                   </span>
                 ) : (
-                  <span className="text-muted small">{isRtl ? 'لا يوجد رقم هاتف' : 'No phone provided'}</span>
+                  <span className="text-muted small d-block">{isRtl ? 'لا يوجد رقم هاتف' : 'No phone provided'}</span>
+                )}
+                {selected.ownerWhatsAppNumber && (
+                  <span className="text-muted small d-block" dir="ltr">
+                    <i className="bi bi-whatsapp text-success me-1"></i>
+                    {selected.ownerWhatsAppNumber}
+                  </span>
+                )}
+                {selected.ownerEmail && (
+                  <span className="text-muted small d-block" dir="ltr" style={{ overflowWrap: 'anywhere' }}>
+                    <i className="bi bi-envelope me-1"></i>
+                    {selected.ownerEmail}
+                  </span>
                 )}
               </div>
 
@@ -675,17 +816,9 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
             {isRtl ? `الوسائط والصور (${media.length})` : `Media (${media.length})`}
           </h6>
           <div className="adm-upload-row">
-            <select
-              value={uploadKind}
-              onChange={(e) => setUploadKind(e.target.value)}
-              aria-label="Media kind"
-            >
-              <option value="image">{isRtl ? 'صورة' : 'Image'}</option>
-              <option value="video">{isRtl ? 'فيديو' : 'Video'}</option>
-            </select>
             <input
               type="file"
-              accept=".jpg,.jpeg,.png,.webp,.mp4,.webm"
+              accept="image/jpeg,image/png,image/webp"
               multiple
               onChange={(e) => {
                 uploadFiles(selected.id, [...e.target.files]);
@@ -698,7 +831,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
           <div className="adm-upload-row">
             <input
               className="form-control"
-              placeholder={isRtl ? '…أو الصق رابط صورة/فيديو مباشر' : '…or paste an image/video URL'}
+              placeholder={isRtl ? '…أو الصق رابط صورة مباشر' : '…or paste an image URL'}
               value={uploadUrl}
               onChange={(e) => setUploadUrl(e.target.value)}
               disabled={uploading}
@@ -714,7 +847,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
           </div>
           {uploading && <p className="text-meta">{isRtl ? 'جارٍ العمل…' : 'Working…'}</p>}
           <div className="drawer-media">
-            {media.map((m) => (
+            {media.filter((m) => m.kind !== 'video').map((m) => (
               <div key={`${m.kind}-${m.id}`} className="drawer-media-item position-relative">
                 {m.kind === 'image' ? (
                   <>
@@ -772,6 +905,46 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
               <span>{showAddPeriod ? (isRtl ? 'إلغاء' : 'Cancel') : (isRtl ? 'إضافة فترة إيجار' : 'Add Period')}</span>
             </button>
           </div>
+
+          <section className="border rounded-3 p-3 mb-3" aria-label="Confirmed booking calendar">
+            <div className="d-flex justify-content-between align-items-center mb-3">
+              <button type="button" className="btn btn-sm btn-outline-secondary"
+                aria-label="Previous month"
+                onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}>
+                <i className={`bi ${isRtl ? 'bi-chevron-right' : 'bi-chevron-left'}`} />
+              </button>
+              <h6 className="mb-0">{calendarMonth.toLocaleDateString(isRtl ? 'ar-EG' : 'en-US', { month: 'long', year: 'numeric' })}</h6>
+              <button type="button" className="btn btn-sm btn-outline-secondary"
+                aria-label="Next month"
+                onClick={() => setCalendarMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}>
+                <i className={`bi ${isRtl ? 'bi-chevron-left' : 'bi-chevron-right'}`} />
+              </button>
+            </div>
+            <div className="d-flex gap-3 small mb-2">
+              <span><i className="bi bi-square-fill text-success me-1" />{isRtl ? 'متاح' : 'Available'}</span>
+              <span><i className="bi bi-square-fill text-danger me-1" />{isRtl ? 'حجز مؤكد' : 'Confirmed / blocked'}</span>
+            </div>
+            <div className="text-center small text-muted mb-2">
+              {isRtl ? 'تعرض الخانات المحجوزة فترات مؤكدة فقط؛ طلبات Pending لا تحجز أيامًا.' : 'Only confirmed rental periods are blocked; Pending requests do not reserve days.'}
+            </div>
+            <div className="rm-booking-calendar-grid">
+              {(isRtl ? ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']).map((day) => (
+                <div key={day} className="text-center small fw-semibold py-2">{day}</div>
+              ))}
+              {calendarDays.map((day) => {
+                const periods = rentalPeriodsForDay(day);
+                const inMonth = day.getMonth() === calendarMonth.getMonth();
+                return (
+                  <div key={dateKey(day)} className={`rm-booking-calendar-day ${periods.length ? 'is-booked' : 'is-available'}`}
+                    title={periods.map((period) => `${period.renterName}: ${period.startDate.slice(0, 10)} – ${period.endDate.slice(0, 10)}`).join('\n')}
+                    style={{ opacity: inMonth ? 1 : 0.42 }}>
+                    <span>{day.getDate()}</span>
+                    {periods.length > 0 && <small>{isRtl ? 'محجوز' : 'Booked'}</small>}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
 
           {showAddPeriod && (
             <form onSubmit={handleAddPeriod} className="card p-3 mb-3 bg-light-subtle border">
@@ -848,6 +1021,7 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
               <table className="table table-hover align-middle mb-0">
                 <thead>
                   <tr>
+                    <th>{isRtl ? 'النوع' : 'Type'}</th>
                     <th>{isRtl ? 'المستأجر' : 'Renter'}</th>
                     <th>{isRtl ? 'الهاتف' : 'Phone'}</th>
                     <th>{isRtl ? 'تاريخ البدء' : 'Start Date'}</th>
@@ -859,20 +1033,25 @@ export default function PropertiesManager({ onChanged, refreshTrigger = 0 }) {
                 <tbody>
                   {rentalModal.periods.map((rp) => (
                     <tr key={rp.id}>
+                      <td><span className={`badge ${rp.bookingRequestId ? 'bg-primary' : 'bg-secondary'}`}>
+                        {rp.bookingRequestId ? (isRtl ? 'حجز مؤكد' : 'Confirmed booking') : (isRtl ? 'حظر يدوي' : 'Manual block')}
+                      </span></td>
                       <td><strong>{rp.renterName}</strong></td>
                       <td dir="ltr">{rp.renterPhone || '—'}</td>
                       <td>{new Date(rp.startDate).toLocaleDateString()}</td>
                       <td>{new Date(rp.endDate).toLocaleDateString()}</td>
                       <td className="text-muted small">{rp.notes || '—'}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="btn btn-link btn-sm text-danger p-0"
-                          onClick={() => handleDeletePeriod(rp.id)}
-                          title={isRtl ? 'حذف فترة الإيجار' : 'Delete period'}
-                        >
-                          <i className="bi bi-trash3"></i>
-                        </button>
+                        {rp.bookingRequestId ? <span className="small text-muted">#{rp.bookingRequestId}</span> : (
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm text-danger p-0"
+                            onClick={() => handleDeletePeriod(rp.id)}
+                            title={isRtl ? 'حذف فترة الإيجار' : 'Delete period'}
+                          >
+                            <i className="bi bi-trash3"></i>
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

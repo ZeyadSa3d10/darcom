@@ -36,6 +36,7 @@ public sealed class InquiryService : IInquiryService
         string name = request.Name?.Trim() ?? string.Empty;
         string email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
         string? phone = request.Phone?.Trim();
+        string? whatsAppNumber = request.WhatsAppNumber?.Trim();
 
         // If authenticated, associate verified user identity and fallback to user profile details if blank
         int? validUserId = null;
@@ -51,6 +52,8 @@ public sealed class InquiryService : IInquiryService
                     email = user.Email.ToLowerInvariant();
                 if (string.IsNullOrWhiteSpace(phone))
                     phone = user.PhoneNumber;
+                if (string.IsNullOrWhiteSpace(whatsAppNumber))
+                    whatsAppNumber = user.WhatsAppNumber;
             }
         }
 
@@ -69,6 +72,7 @@ public sealed class InquiryService : IInquiryService
             Name = name,
             Email = email,
             Phone = phone,
+            WhatsAppNumber = whatsAppNumber,
             Message = request.Message.Trim(),
             IsRead = false
         }, ct);
@@ -88,7 +92,7 @@ public sealed class InquiryService : IInquiryService
     {
         var result = await _store.GetInquiriesAsync(propertyId, Math.Max(1, page), Math.Clamp(pageSize, 1, 50), ct);
         var dtos = result.Data.Select(i => new InquiryDto(i.Id, i.PropertyId, i.Property?.Title,
-            i.Name, i.Email, i.Phone, i.Message, i.IsRead, i.CreatedAt)).ToList();
+            i.Name, i.Email, i.Phone, i.Message, i.IsRead, i.CreatedAt, i.WhatsAppNumber)).ToList();
         return ServiceResult<PagedResult<InquiryDto>>.Ok(
             new PagedResult<InquiryDto>(dtos, result.Page, result.PageSize, result.TotalCount, result.TotalPages));
     }

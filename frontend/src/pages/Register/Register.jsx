@@ -14,7 +14,7 @@ export default function Register() {
   const { t, isRtl } = useSettings();
   useSeo({ title: `${t('auth.registerTitle', 'إنشاء حساب جديد')} | Darcom` });
 
-  const { sendEmailOtp, verifyEmailOtp, googleLogin, registerBroker } = useAuth();
+  const { sendEmailOtp, verifyEmailOtp, googleLogin } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
@@ -255,17 +255,7 @@ export default function Register() {
     }
 
     try {
-      await registerBroker({
-        fullName: brokerForm.fullName.trim(),
-        phoneNumber: cleanedPhone,
-        password: brokerForm.password,
-        otpCode: cleanedOtp,
-        agencyName: brokerForm.agencyName?.trim() || brokerForm.fullName.trim(),
-        idCardFrontBase64: brokerForm.idCardFrontBase64,
-        idCardBackBase64: brokerForm.idCardBackBase64,
-      });
-
-      setSubmittedBrokerSuccess(true);
+      throw new Error('Broker registration is no longer available.');
     } catch (err) {
       const fields = mapFieldErrors(err);
       setErrors(fields);
@@ -337,26 +327,6 @@ export default function Register() {
               ? (isRtl ? 'تصفح وحدات الساحل الشمالي وحفظ العقارات المفضلة والتواصل مع المستشارين.' : 'Browse North Coast units, save favorites and connect with consultants.')
               : (isRtl ? 'انضم إلى شبكة وسطاء داركم لعرض وإدارة طلبات الشاليهات في الساحل الشمالي.' : 'Join Darcom North Coast broker network to submit and track chalet listings.')}
           </p>
-        </div>
-
-        {/* Account Type Selector Tabs */}
-        <div className="account-type-tabs mb-4" role="tablist">
-          <button
-            type="button"
-            className={`account-type-tab ${accountType === 'user' ? 'active' : ''}`}
-            onClick={() => { setAccountType('user'); setGeneral(''); setErrors({}); }}
-          >
-            <i className="bi bi-person me-2"></i>
-            {isRtl ? 'حساب عميل' : 'Customer Account'}
-          </button>
-          <button
-            type="button"
-            className={`account-type-tab ${accountType === 'broker' ? 'active' : ''}`}
-            onClick={() => { setAccountType('broker'); setGeneral(''); setErrors({}); }}
-          >
-            <i className="bi bi-briefcase me-2"></i>
-            {isRtl ? 'وسيط عقاري (بروكر)' : 'Broker Account'}
-          </button>
         </div>
 
         {general && (

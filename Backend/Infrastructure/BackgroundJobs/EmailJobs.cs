@@ -172,13 +172,20 @@ public sealed class EmailBackgroundJobWorker
         if (booking is null || string.IsNullOrWhiteSpace(booking.Email))
             return;
 
+        var confirmedRental = booking.Status == Domain.Enums.RequestStatus.Approved
+            ? await _db.RentalPeriods.AsNoTracking().Include(period => period.Property)
+                .FirstOrDefaultAsync(period => period.BookingRequestId == bookingId, ct)
+            : null;
+        var propertyTitle = confirmedRental?.Property?.Title ?? booking.Property?.Title ?? "Property";
+
         await ExecuteIdempotentEmailAsync(
             $"email:booking-created:{bookingId}",
             booking.Email,
             $"تم استلام طلب الحجز {booking.RequestNumber} | Darcom",
             EmailTemplates.BuildBookingCreatedHtml(
-                booking.FullName, booking.RequestNumber, booking.Property?.Title ?? "Property",
-                booking.StartDate, booking.EndDate),
+                booking.FullName, booking.RequestNumber, propertyTitle,
+                confirmedRental?.StartDate ?? booking.StartDate,
+                confirmedRental?.EndDate ?? booking.EndDate),
             ct);
     }
 
@@ -193,12 +200,18 @@ public sealed class EmailBackgroundJobWorker
         if (booking is null || string.IsNullOrWhiteSpace(booking.Email))
             return;
 
+        var confirmedRental = booking.Status == Domain.Enums.RequestStatus.Approved
+            ? await _db.RentalPeriods.AsNoTracking().Include(period => period.Property)
+                .FirstOrDefaultAsync(period => period.BookingRequestId == bookingId, ct)
+            : null;
+
         await ExecuteIdempotentEmailAsync(
             $"email:booking-status:{bookingId}:{status.Trim().ToLowerInvariant()}",
             booking.Email,
             $"تحديث حالة طلب الحجز {booking.RequestNumber} | Darcom",
             EmailTemplates.BuildBookingStatusHtml(
-                booking.FullName, booking.RequestNumber, booking.Property?.Title ?? "Property", status),
+                booking.FullName, booking.RequestNumber,
+                confirmedRental?.Property?.Title ?? booking.Property?.Title ?? "Property", status),
             ct);
     }
 

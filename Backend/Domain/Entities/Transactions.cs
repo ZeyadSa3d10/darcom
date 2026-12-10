@@ -14,6 +14,7 @@ public sealed class PurchaseRequest : EntityBase
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+    public string? WhatsAppNumber { get; set; }
     public string? Country { get; set; }
     public string? City { get; set; }
     public string? NationalId { get; set; }
@@ -43,12 +44,19 @@ public sealed class BookingRequest : EntityBase
     public string FullName { get; set; } = string.Empty;
     public string Email { get; set; } = string.Empty;
     public string Phone { get; set; } = string.Empty;
+    public string? WhatsAppNumber { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
     public string? Duration { get; set; }
     public string? Notes { get; set; }
+    public string? AdminNotes { get; set; }
+    public int? SuggestedPropertyId { get; set; }
+    public DateTime? SuggestedStartDate { get; set; }
+    public DateTime? SuggestedEndDate { get; set; }
+    public string? SuggestionStatus { get; set; }
 
     public Property Property { get; set; } = null!;
+    public Property? SuggestedProperty { get; set; }
     public User Renter { get; set; } = null!;
 }
 
@@ -98,11 +106,14 @@ public sealed class PropertyRequirement : EntityBase
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;
     public string CustomerPhone { get; set; } = string.Empty;
+    public string? WhatsAppNumber { get; set; }
     public PropertyPurpose Purpose { get; set; } = PropertyPurpose.Sale;
 
     public int? PropertyTypeId { get; set; }
     public int? VillageId { get; set; }
     public int? ZoneId { get; set; }
+    public string? ManualVillageName { get; set; }
+    public string? ManualZoneName { get; set; }
 
     public decimal? MinPrice { get; set; }
     public decimal? MaxPrice { get; set; }

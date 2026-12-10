@@ -12,6 +12,7 @@ public sealed class PurchaseRequestConfiguration : IEntityTypeConfiguration<Purc
         b.Property(r => r.FullName).HasMaxLength(160).IsRequired();
         b.Property(r => r.Email).HasMaxLength(200).IsRequired();
         b.Property(r => r.Phone).HasMaxLength(32).IsRequired();
+        b.Property(r => r.WhatsAppNumber).HasMaxLength(32);
         b.Property(r => r.Country).HasMaxLength(80);
         b.Property(r => r.City).HasMaxLength(120);
         b.Property(r => r.NationalId).HasMaxLength(64);
@@ -46,8 +47,11 @@ public sealed class BookingRequestConfiguration : IEntityTypeConfiguration<Booki
         b.Property(r => r.FullName).HasMaxLength(160).IsRequired();
         b.Property(r => r.Email).HasMaxLength(200).IsRequired();
         b.Property(r => r.Phone).HasMaxLength(32).IsRequired();
+        b.Property(r => r.WhatsAppNumber).HasMaxLength(32);
         b.Property(r => r.Duration).HasMaxLength(64);
         b.Property(r => r.Notes).HasColumnType("nvarchar(max)");
+        b.Property(r => r.AdminNotes).HasColumnType("nvarchar(max)");
+        b.Property(r => r.SuggestionStatus).HasMaxLength(16);
 
         b.HasIndex(r => r.RequestNumber).IsUnique();
         b.HasIndex(r => r.Status);
@@ -62,6 +66,8 @@ public sealed class BookingRequestConfiguration : IEntityTypeConfiguration<Booki
             .HasForeignKey(r => r.PropertyId).OnDelete(DeleteBehavior.Restrict);
         b.HasOne(r => r.Renter).WithMany()
             .HasForeignKey(r => r.RenterId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(r => r.SuggestedProperty).WithMany()
+            .HasForeignKey(r => r.SuggestedPropertyId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 
@@ -130,6 +136,9 @@ public sealed class PropertyRequirementConfiguration : IEntityTypeConfiguration<
         b.Property(pr => pr.CustomerName).HasMaxLength(160).IsRequired();
         b.Property(pr => pr.CustomerEmail).HasMaxLength(200).IsRequired();
         b.Property(pr => pr.CustomerPhone).HasMaxLength(32).IsRequired();
+        b.Property(pr => pr.WhatsAppNumber).HasMaxLength(32);
+        b.Property(pr => pr.ManualVillageName).HasMaxLength(160);
+        b.Property(pr => pr.ManualZoneName).HasMaxLength(160);
         b.Property(pr => pr.MinPrice).HasPrecision(18, 2);
         b.Property(pr => pr.MaxPrice).HasPrecision(18, 2);
         b.Property(pr => pr.Area).HasPrecision(10, 2);

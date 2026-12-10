@@ -21,10 +21,20 @@
   border-radius: var(--border-radius-md);
   box-shadow: var(--shadow-md);
   inline-size: min(560px, 100%);
+  max-inline-size: 100%;
   max-block-size: 90vh;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
   animation: card-pop 0.25s var(--ease-out);
+}
+
+.modal-card.modal-lg {
+  inline-size: min(760px, 100%);
+}
+
+.modal-card.modal-xl {
+  inline-size: min(960px, 100%);
 }
 
 @keyframes card-pop {
@@ -56,6 +66,19 @@
 .modal-body {
   padding: var(--space-6);
   overflow-y: auto;
+  overflow-x: hidden;
+  min-inline-size: 0;
+}
+
+@media (max-width: 576px) {
+  .modal-backdrop {
+    padding: var(--space-2);
+  }
+  .modal-head,
+  .modal-body,
+  .modal-foot {
+    padding-inline: var(--space-4);
+  }
 }
 
 .modal-foot {

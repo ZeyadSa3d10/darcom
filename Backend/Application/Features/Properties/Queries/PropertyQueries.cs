@@ -156,7 +156,7 @@ public sealed class GetMyPropertiesQueryHandler
 
 // ---------- Availability / Rental Periods ----------
 
-public sealed record GetPublicRentalPeriodsQuery(int PropertyId)
+public sealed record GetPublicRentalPeriodsQuery(int PropertyId, int? RequestingUserId = null, bool IsAdmin = false)
     : IQuery<List<PublicRentalPeriodDto>>;
 
 public sealed class GetPublicRentalPeriodsQueryHandler
@@ -171,7 +171,7 @@ public sealed class GetPublicRentalPeriodsQueryHandler
 
     public Task<ServiceResult<List<PublicRentalPeriodDto>>> Handle(
         GetPublicRentalPeriodsQuery request, CancellationToken ct)
-        => _properties.GetPublicRentalPeriodsAsync(request.PropertyId, ct);
+        => _properties.GetPublicRentalPeriodsAsync(request.PropertyId, request.RequestingUserId, request.IsAdmin, ct);
 }
 
 public sealed record GetRentalPeriodsQuery(int UserId, bool IsAdmin, int? PropertyId)

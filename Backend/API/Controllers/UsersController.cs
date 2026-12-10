@@ -4,6 +4,7 @@ using Application.Features.Users.Commands;
 using Application.Features.Users.Queries;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace API.Controllers;
 
@@ -13,12 +14,14 @@ namespace API.Controllers;
 public sealed class UsersController : ApiBaseController
 {
     [HttpGet("me")]
+    [EnableRateLimiting("api-read")]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), 200)]
     [ProducesResponseType(401)]
     public Task<ActionResult<ApiResponse<UserDto>>> Me(CancellationToken ct)
         => SendAsync(new GetCurrentUserQuery(CurrentUserId()), ct);
 
     [HttpPut("me")]
+    [EnableRateLimiting("auth")]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), 200)]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), 422)]
     public Task<ActionResult<ApiResponse<UserDto>>> UpdateMe(
@@ -27,6 +30,7 @@ public sealed class UsersController : ApiBaseController
         => SendAsync(new UpdateProfileCommand(CurrentUserId(), request), ct);
 
     [HttpPost("change-password")]
+    [EnableRateLimiting("password-reset")]
     [ProducesResponseType(typeof(ApiResponse<object?>), 200)]
     [ProducesResponseType(typeof(ApiResponse<object?>), 422)]
     public Task<ActionResult<ApiResponse<object?>>> ChangePassword(

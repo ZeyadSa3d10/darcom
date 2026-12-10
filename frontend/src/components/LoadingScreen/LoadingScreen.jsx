@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import './LoadingScreen.css';
 
-export default function LoadingScreen({ duration = 1100, onComplete }) {
+export default function LoadingScreen({ duration = 1100, immediate = false, onComplete }) {
   const [fading, setFading] = useState(false);
   const [hidden, setHidden] = useState(false);
   const [hasInitialLoader, setHasInitialLoader] = useState(true);
 
   useEffect(() => {
     const initialEl = document.getElementById('initial-loader');
+    if (immediate) {
+      if (initialEl) initialEl.remove();
+      setHidden(true);
+      onComplete?.();
+      return undefined;
+    }
     if (initialEl) {
       // Smoothly fade out the instant HTML loader that has been animating since 0ms
       const timerFade = setTimeout(() => {
@@ -40,7 +46,7 @@ export default function LoadingScreen({ duration = 1100, onComplete }) {
         clearTimeout(timerHide);
       };
     }
-  }, [duration, onComplete]);
+  }, [duration, immediate, onComplete]);
 
   if (hasInitialLoader || hidden) return null;
 

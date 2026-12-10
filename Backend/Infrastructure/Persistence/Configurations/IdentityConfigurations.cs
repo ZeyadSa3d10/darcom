@@ -38,6 +38,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         b.Property(u => u.UserName).HasMaxLength(200);
         b.Property(u => u.NormalizedUserName).HasMaxLength(200);
         b.Property(u => u.PhoneNumber).HasMaxLength(32);
+        b.Property(u => u.WhatsAppNumber).HasMaxLength(32);
         b.Property(u => u.PasswordHash).HasMaxLength(500);
         b.HasIndex(u => u.Email).IsUnique();
         b.HasIndex(u => u.PhoneNumber);

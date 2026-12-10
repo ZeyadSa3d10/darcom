@@ -1,0 +1,123 @@
+.admin-login-shell {
+  min-block-size: 100vh;
+  background: radial-gradient(circle at top right, #14424f 0%, #0b2229 55%, #07161b 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  position: relative;
+}
+
+.admin-login-topbar {
+  position: absolute;
+  inset-block-start: 1.25rem;
+  inset-inline-end: 1.25rem;
+}
+
+.admin-login-lang-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 9999px;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-login-lang-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.admin-login-card {
+  width: min(440px, 100%);
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 2rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(201, 168, 106, 0.25);
+}
+
+.admin-login-brand {
+  background: #0e2a33;
+  border-radius: 12px;
+  padding: 1rem 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1.35rem;
+}
+
+.admin-login-logo {
+  height: 30px;
+  width: auto;
+  object-fit: contain;
+}
+
+.admin-login-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #f3d9a4;
+  background: rgba(201, 168, 106, 0.16);
+  border: 1px solid rgba(201, 168, 106, 0.35);
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.admin-login-title {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0e2a33;
+  margin-block-end: 0.35rem;
+}
+
+.admin-login-subtitle {
+  font-size: 0.85rem;
+  color: #64748b;
+  margin-block-end: 1.25rem;
+  line-height: 1.5;
+}
+
+.admin-login-alert {
+  font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  margin-block-end: 1rem;
+}
+
+.admin-login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.admin-pw-wrap {
+  position: relative;
+}
+
+.admin-pw-wrap .form-control {
+  padding-inline-end: 2.5rem;
+}
+
+.admin-pw-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0.5rem;
+  background: none;
+  border: none;
+  color: #64748b;
+  padding: 0 0.4rem;
+  cursor: pointer;
+}
+
+.admin-login-submit {
+  margin-block-start: 0.5rem;
+  padding-block: 0.7rem;
+  font-weight: 700;
+}
+

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import LoadingSkeleton from '../../components/LoadingSkeleton/LoadingSkeleton.jsx';
@@ -10,7 +11,6 @@ import PropertiesManager from './components/PropertiesManager.jsx';
 import RequestsManager from './components/RequestsManager.jsx';
 import UsersManager from './components/UsersManager.jsx';
 import VillagesManager from './components/VillagesManager.jsx';
-import BrokersManager from './components/BrokersManager.jsx';
 import RequirementsManager from './components/RequirementsManager.jsx';
 import ListingRequestsManager from './components/ListingRequestsManager.jsx';
 import { InquiriesManager, ReviewsManager, CatalogManager, AuditViewer } from './components/MiscManagers.jsx';
@@ -25,7 +25,6 @@ function resolveTargetTab(eventType, entityType) {
   if (key.includes('booking')) return 'rentals';
   if (key.includes('purchase')) return 'purchases';
   if (key.includes('listing-request') || key.includes('propertylistingrequest')) return 'listing-requests';
-  if (key.includes('broker')) return 'brokers';
   if (key.includes('viewing') || key.includes('requirement')) return 'requirements';
   if (key.includes('inquiry') || key.includes('contact')) return 'inquiries';
   if (key.includes('user')) return 'users';
@@ -35,20 +34,20 @@ function resolveTargetTab(eventType, entityType) {
 
 export default function AdminDashboard() {
   const { t, isRtl } = useSettings();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
 
   const tabs = useMemo(
     () => [
-      { id: 'overview', label: t('admin.tabs.overview', isRtl ? 'نظرة عامة' : 'Overview'), icon: 'bi-speedometer2' },
+      { id: 'overview', label: t('admin.tabs.overview', isRtl ? 'لوحة التحكم' : 'Dashboard'), icon: 'bi-speedometer2' },
+      { id: 'purchases', label: t('admin.tabs.purchases', isRtl ? 'طلبات الشراء' : 'Purchase Requests'), icon: 'bi-bag' },
+      { id: 'rentals', label: t('admin.tabs.rentals', isRtl ? 'طلبات الإيجار' : 'Rental Requests'), icon: 'bi-key' },
+      { id: 'properties', label: t('admin.tabs.properties', isRtl ? 'إدارة العقارات' : 'Property Management'), icon: 'bi-buildings' },
+      { id: 'users', label: t('admin.tabs.users', isRtl ? 'المستخدمون' : 'Users'), icon: 'bi-people' },
       { id: 'approvals', label: t('admin.tabs.approvals', isRtl ? 'الموافقات' : 'Approvals'), icon: 'bi-check2-square' },
-      { id: 'properties', label: t('admin.tabs.properties', isRtl ? 'إدارة العقارات' : 'Properties'), icon: 'bi-buildings' },
       { id: 'listing-requests', label: t('admin.tabs.listingRequests', isRtl ? 'طلبات عرض العقارات' : 'Listing Requests'), icon: 'bi-houses' },
       { id: 'villages', label: t('admin.tabs.villages', isRtl ? 'قرى ومناطق الساحل' : 'Villages & Zones'), icon: 'bi-geo-alt' },
-      { id: 'purchases', label: t('admin.tabs.purchases', isRtl ? 'طلبات الشراء' : 'Purchases'), icon: 'bi-bag' },
-      { id: 'rentals', label: t('admin.tabs.rentals', isRtl ? 'طلبات الإيجار' : 'Rentals'), icon: 'bi-key' },
-      { id: 'brokers', label: t('admin.tabs.brokers', isRtl ? 'الوسطاء العقاريون' : 'Brokers'), icon: 'bi-briefcase' },
       { id: 'requirements', label: t('admin.tabs.requirements', isRtl ? 'طلبات العملاء (Leads)' : 'Client Leads'), icon: 'bi-person-lines-fill' },
-      { id: 'users', label: t('admin.tabs.users', isRtl ? 'المستخدمون' : 'Users'), icon: 'bi-people' },
       { id: 'inquiries', label: t('admin.tabs.inquiries', isRtl ? 'الاستفسارات' : 'Inquiries'), icon: 'bi-envelope' },
       { id: 'reviews', label: t('admin.tabs.reviews', isRtl ? 'التقييمات' : 'Reviews'), icon: 'bi-star' },
       { id: 'catalog', label: t('admin.tabs.catalog', isRtl ? 'المصنفات والدليل' : 'Catalog'), icon: 'bi-tags' },
@@ -155,10 +154,17 @@ export default function AdminDashboard() {
             </button>
           ))}
         </nav>
-        <a href="/" className="admin-exit">
-          <i className={`bi ${isRtl ? 'bi-arrow-right' : 'bi-arrow-left'} me-1`}></i>
-          <span>{t('admin.backToSite', isRtl ? 'العودة للموقع' : 'Back to site')}</span>
-        </a>
+        <button
+          type="button"
+          className="admin-exit admin-logout-btn"
+          onClick={async () => {
+            await logout();
+            navigate('/', { replace: true });
+          }}
+        >
+          <i className="bi bi-box-arrow-right me-1"></i>
+          <span>{t('nav.logout', isRtl ? 'تسجيل الخروج' : 'Log Out')}</span>
+        </button>
       </aside>
 
       <main id="main-content" className="admin-main">
@@ -243,7 +249,6 @@ export default function AdminDashboard() {
         {tab === 'villages' && <VillagesManager />}
         {tab === 'purchases' && <RequestsManager kind="purchase" onChanged={loadStats} refreshTrigger={tabRefresh.purchases || 0} />}
         {tab === 'rentals' && <RequestsManager kind="booking" onChanged={loadStats} refreshTrigger={tabRefresh.rentals || 0} />}
-        {tab === 'brokers' && <BrokersManager refreshTrigger={tabRefresh.brokers || 0} />}
         {tab === 'requirements' && <RequirementsManager refreshTrigger={tabRefresh.requirements || 0} />}
         {tab === 'users' && <UsersManager onChanged={loadStats} refreshTrigger={tabRefresh.users || 0} />}
         {tab === 'inquiries' && <InquiriesManager refreshTrigger={tabRefresh.inquiries || 0} />}
